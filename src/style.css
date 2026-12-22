@@ -1,0 +1,178 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #24272c;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Controls on the left, 3D view in the space that remains. */
+body {
+  display: flex;
+}
+
+#stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+#view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#panel {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 252px;
+  padding: 16px;
+  overflow-y: auto;
+  color-scheme: dark; /* dark scrollbar and tick boxes */
+  background: #17191d;
+  color: #e8eaed;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+#panel label {
+  display: flex;
+  justify-content: space-between;
+}
+
+#panel fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px 12px 12px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+}
+
+#panel fieldset label {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+#panel fieldset p {
+  margin: 4px 0 0;
+  color: #b4bac3;
+  font-size: 13px;
+  overflow-wrap: anywhere; /* long file names must not stretch the panel */
+}
+
+#panel #model-message.error {
+  color: #ff9d8a;
+}
+
+#model-message:empty {
+  display: none;
+}
+
+/* Shown while you hold a file over the page. */
+#stage.drop-target::after {
+  content: 'Drop your STL file';
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #e0b050;
+  border-radius: 8px;
+  background: #17191dcc;
+  color: #e8eaed;
+  font: 20px system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#panel input[type='checkbox'],
+#panel input[type='radio'] {
+  accent-color: #e0b050;
+}
+
+#panel input[type='range'] {
+  width: 100%;
+  margin: 0 0 8px;
+  accent-color: #e0b050;
+}
+
+#toolbar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e8eaed;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+button {
+  padding: 8px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+  background: #2c3037;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #3a3f48;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Gold while the view is locked, so you can see it at a glance. */
+#lock-view.locked {
+  border-color: #e0b050;
+  background: #e0b050;
+  color: #17191d;
+}
+
+#panel #palette-menu {
+  grid-template-columns: 1fr 1fr;
+}
+
+#panel #zone-list label {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+#zone-list output {
+  margin-left: auto; /* push the number to the right */
+}
+
+#panel #zone-list input {
+  margin: 0 0 4px;
+}
+
+.swatch {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+}
+
+/* In a narrow window, put the controls above the 3D view. */
+@media (max-width: 700px) {
+  body {
+    flex-direction: column;
+  }
+
+  #panel {
+    width: 100%;
+    max-height: 50%;
+  }
+}

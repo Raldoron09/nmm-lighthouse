@@ -1,0 +1,78 @@
+import { palettes } from './palettes.js'
+
+// "size" is the starting size in percent. "max" is the slider's upper end.
+// The max values add up to 100, so the zones can never overlap.
+// "color" says which of the five palette colours the zone uses.
+const zones = [
+  { name: 'White spot', size: 7, max: 15, color: 4 },
+  { name: 'Highlight', size: 11, max: 20, color: 3 },
+  { name: 'Midtone', size: 16, max: 25, color: 2 },
+  { name: 'Shadow', size: 18, max: 20, color: 1 },
+  { name: 'Deep shadow', color: 0 }, // no slider: it fills whatever is left
+  { name: 'Bounce light', size: 18, max: 20, color: 1 },
+]
+
+export function setupZoneControls(material, render) {
+  const { zoneColors, zoneLimits, bounceStart } = material.uniforms
+  const paletteMenu = document.querySelector('#palette-menu')
+
+  // Build one row for each zone: colour, name, size and slider.
+  const rows = zones.map((zone) => {
+    const label = document.createElement('label')
+    const swatch = document.createElement('span')
+    const output = document.createElement('output')
+    swatch.className = 'swatch'
+    label.append(swatch, zone.name, output)
+
+    let slider = null
+    if (zone.max) {
+      slider = document.createElement('input')
+      slider.type = 'range'
+      slider.min = 0
+      slider.max = zone.max
+      slider.value = zone.size
+      slider.addEventListener('input', updateSizes)
+      label.append(slider)
+    }
+    document.querySelector('#zone-list').append(label)
+    return { zone, swatch, output, slider }
+  })
+
+  function updateSizes() {
+    const [white, highlight, midtone, shadow, deep, bounce] = rows
+    let end = 0
+    // Each zone starts where the brighter one before it ends.
+    zoneLimits.value = [white, highlight, midtone, shadow].map((row) => {
+      end += row.slider.valueAsNumber
+      return end === 0 ? -1 : end / 100 // -1 hides a zone of size 0 completely
+    })
+    const bounceSize = bounce.slider.valueAsNumber
+    bounceStart.value = bounceSize === 0 ? 2 : 1 - bounceSize / 100 // 2 is never reached
+
+    const deepSize = 100 - end - bounceSize
+    if (deepSize === 0) zoneLimits.value[3] = 2 // no deep shadow, so shadow never ends
+
+    for (const row of rows) {
+      const size = row === deep ? deepSize : row.slider.value
+      row.output.value = `${size}%`
+    }
+    render()
+  }
+
+  function updatePalette() {
+    const colors = palettes[paletteMenu.querySelector('input:checked').value]
+    zoneColors.value.forEach((color, index) => color.set(colors[index]))
+    for (const row of rows) row.swatch.style.backgroundColor = colors[row.zone.color]
+    render()
+  }
+
+  function resetSizes() {
+    for (const row of rows) if (row.slider) row.slider.value = row.zone.size
+    updateSizes()
+  }
+
+  paletteMenu.addEventListener('change', updatePalette)
+  document.querySelector('#reset-sizes').addEventListener('click', resetSizes)
+  updateSizes()
+  updatePalette()
+}
