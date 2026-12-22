@@ -2,16 +2,20 @@ import * as THREE from 'three'
 
 // Runs once for every corner point of a shape: works out where it is on screen.
 const vertexShader = /* glsl */ `
+  // Where the shape is for painting. Normally that is where you see it, but while
+  // the light is locked it stays where the shape was when you locked it.
+  uniform mat4 paintMatrix;
+
   varying vec3 vNormal;    // which way the surface faces
   varying vec3 vPosition;  // where the point is in the scene
   varying vec3 vFromCentre; // where the point is, measured from the shape's centre
 
   void main() {
-    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-    vNormal = mat3(modelMatrix) * normal;
-    vPosition = worldPosition.xyz;
-    vFromCentre = worldPosition.xyz - modelMatrix[3].xyz;
-    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+    vec4 paintPosition = paintMatrix * vec4(position, 1.0);
+    vNormal = mat3(paintMatrix) * normal;
+    vPosition = paintPosition.xyz;
+    vFromCentre = paintPosition.xyz - paintMatrix[3].xyz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
 
@@ -19,6 +23,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 zoneColors[5];
   uniform vec3 lightDirection;
+  uniform vec3 eyePosition; // where you look from, or looked from when you locked the light
   uniform float zoneLimits[4]; // where each zone ends, brightest zone first
   uniform float bounceStart;   // where the weak light from the opposite side begins
   uniform float softness[5];   // how far each edge is blended, 0 = a crisp edge
@@ -38,8 +43,13 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     // 1. Bounce your line of sight off the surface, like a mirror.
-    vec3 lookDirection = normalize(vPosition - cameraPosition);
-    vec3 bounced = reflect(lookDirection, normalize(vNormal));
+    vec3 lookDirection = normalize(vPosition - eyePosition);
+    vec3 facing = normalize(vNormal);
+    //    While the light is locked you can turn the model and see its far side.
+    //    Paint that side as if you stood opposite, with the light on the same side.
+    float facingAway = max(dot(facing, lookDirection), 0.0);
+    facing -= 2.0 * facingAway * lookDirection;
+    vec3 bounced = reflect(lookDirection, facing);
 
     // 2. Follow it until it hits the wall of a round room around the shape.
     //    Without the room, a flat blade side would be almost one single colour.
@@ -83,6 +93,8 @@ export function createNmmMaterial() {
     uniforms: {
       zoneColors: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
       lightDirection: { value: new THREE.Vector3(0, 1, 0) },
+      eyePosition: { value: new THREE.Vector3() },
+      paintMatrix: { value: new THREE.Matrix4() },
       zoneLimits: { value: [0, 0, 0, 0] },
       bounceStart: { value: 1 },
       softness: { value: [0, 0, 0, 0, 0] },

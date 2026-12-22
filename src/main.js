@@ -22,7 +22,17 @@ const shapes = createShapes(material)
 scene.add(shapes)
 
 let model = null // your own STL model, once you load one
+let lightLock = null // while the light is locked: your viewpoint at that moment
 let viewSize = { width: 9, height: 3.5 } // space needed by whatever is on screen
+
+// Three.js runs this just before it draws each shape.
+function preparePaint() {
+  const { eyePosition, paintMatrix } = material.uniforms
+  eyePosition.value.copy(lightLock ?? camera.position)
+  paintMatrix.value.copy(lightLock ? this.userData.lockedMatrix : this.matrixWorld)
+  material.uniformsNeedUpdate = true // all shapes share one material, so send the new values
+}
+for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 
 function render() {
   renderer.render(scene, camera)
@@ -141,6 +151,24 @@ function setLocked(locked) {
   lockButton.classList.toggle('locked', locked)
 }
 
+// --- Locking the light onto the model ---
+const lockLightButton = document.querySelector('#lock-light')
+
+function setLightLocked(locked) {
+  // Remember where you are looking from, and how each shape is turned right now.
+  scene.updateMatrixWorld()
+  for (const mesh of [...shapes.children, model]) {
+    if (mesh) mesh.userData.lockedMatrix = mesh.matrixWorld.clone()
+  }
+  lightLock = locked ? camera.position.clone() : null
+
+  lightSide.disabled = locked
+  lightHeight.disabled = locked
+  lockLightButton.textContent = locked ? 'Unlock light' : 'Lock light'
+  lockLightButton.classList.toggle('locked', locked)
+  render()
+}
+
 // --- Saving a picture ---
 const PNG_LONG_SIDE = 2400 // pixels
 const saveMessage = document.querySelector('#save-message')
@@ -174,7 +202,8 @@ function showOnly(showingModel) {
   for (const box of shapeMenu.querySelectorAll('input')) {
     box.closest('label').hidden = (box.value === 'model') !== showingModel
   }
-  setLocked(false) // a new model needs a new view
+  setLocked(false) // a new model needs a new view and new light
+  setLightLocked(false)
   updateSelection()
   resize()
   resetView()
@@ -191,6 +220,7 @@ function showModel(geometry) {
   removeModel()
   model = new THREE.Mesh(geometry, material)
   model.name = 'model'
+  model.onBeforeRender = preparePaint
   scene.add(model)
   showOnly(true)
 }
@@ -224,6 +254,7 @@ lightSide.addEventListener('input', updateLight)
 lightHeight.addEventListener('input', updateLight)
 resetButton.addEventListener('click', resetView)
 lockButton.addEventListener('click', () => setLocked(!viewLocked))
+lockLightButton.addEventListener('click', () => setLightLocked(!lightLock))
 document.querySelector('#save-png').addEventListener('click', savePng)
 shapeMenu.addEventListener('change', updateSelection)
 

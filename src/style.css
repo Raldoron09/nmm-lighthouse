@@ -113,6 +113,10 @@ main {
   justify-content: space-between;
 }
 
+#panel input:disabled {
+  opacity: 0.4;
+}
+
 #panel fieldset {
   display: grid;
   gap: 6px;
@@ -172,7 +176,11 @@ main {
   position: absolute;
   top: 16px;
   right: 16px;
+  left: 16px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  pointer-events: none; /* lets you drag the model between the buttons */
   align-items: center;
   gap: 8px;
   color: #e8eaed;
@@ -198,8 +206,12 @@ button:disabled {
   cursor: default;
 }
 
-/* Gold while the view is locked, so you can see it at a glance. */
-#lock-view.locked {
+#toolbar button {
+  pointer-events: auto;
+}
+
+/* Gold while something is locked, so you can see it at a glance. */
+#toolbar .locked {
   border-color: #e0b050;
   background: #e0b050;
   color: #17191d;
