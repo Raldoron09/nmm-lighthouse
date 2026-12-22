@@ -13,15 +13,17 @@ function readLine(line) {
   return found && { name: found[1], color: found[2].toLowerCase() }
 }
 
+const tidyParts = (parts) => parts.map(({ name, color, amount }) => ({ name, color, amount }))
+
 // Checks a remembered mix, so damaged data can never break the app.
-function cleanMix(mix) {
+export function cleanMix(mix) {
   const isColor = (color) => typeof color === 'string' && /^#[0-9a-f]{6}$/.test(color)
   const isPart = (part) =>
     typeof part?.name === 'string' && part.name.length <= 100 && isColor(part.color) &&
     Number.isInteger(part.amount) && part.amount > 0 && part.amount <= 100
   const { color, parts } = mix ?? {}
   if (!isColor(color) || !Array.isArray(parts) || parts.length < 1 || parts.length > 4 || !parts.every(isPart)) return null
-  return [color, parts]
+  return [color, tidyParts(parts)]
 }
 
 // Keeps a list of the paints you own and finds the best one, or a mix, for a colour.
@@ -66,12 +68,27 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
 
   // Remembers your own mix for a colour. Use null to go back to the suggested one.
   function keepMix(color, parts) {
-    mixes.delete(color)
-    if (parts) mixes.set(color, parts)
-    if (mixes.size > MAX_MIXES) mixes.delete(mixes.keys().next().value) // forget the oldest
-    store(MIXES_KEY, [...mixes].map(([wanted, list]) => ({ color: wanted, parts: list })))
+    changeMix(color, parts)
+    storeMixes()
     refresh()
     onChange()
+  }
+
+  function changeMix(color, parts) {
+    mixes.delete(color)
+    if (parts) mixes.set(color, tidyParts(parts))
+    if (mixes.size > MAX_MIXES) mixes.delete(mixes.keys().next().value) // forget the oldest
+  }
+  const storeMixes = () => store(MIXES_KEY, [...mixes].map(([wanted, list]) => ({ color: wanted, parts: list })))
+
+  // Your own mixes for the colours in a project.
+  const saveMixes = (colors) => colors.filter((color) => mixes.has(color)).map((color) => ({ color, parts: mixes.get(color) }))
+
+  // Puts the mixes from a project back. Colours in "forget" go back to the suggested mix first.
+  function loadMixes(list, forget) {
+    for (const color of forget) changeMix(color, null)
+    for (const { color, parts } of list) changeMix(color, parts)
+    storeMixes()
   }
 
   function makeSwatch(color) {
@@ -152,6 +169,8 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     refresh,
     getRecipe,
     keepMix,
+    saveMixes,
+    loadMixes,
     isKept: (color) => mixes.has(color),
     listSolid: getSolid,
     hasPaints: () => getSolid().length > 0,

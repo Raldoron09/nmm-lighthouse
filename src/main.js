@@ -468,6 +468,7 @@ const project = setupProject({
   zoneControls,
   glow,
   parts,
+  paints,
   guide,
   changeTogether(change) {
     changing = true

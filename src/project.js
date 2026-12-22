@@ -1,4 +1,5 @@
 import { MAX_GLOWS } from './nmmMaterial.js'
+import { cleanMix } from './paints.js'
 import { cleanPalette, getPalette, isOwn, listPalettes, planPalettes } from './paletteLibrary.js'
 import { glowPalettes } from './palettes.js'
 
@@ -61,6 +62,14 @@ function unpackMetals(pairs, count, numbers) {
   return metals
 }
 
+// ---------- Your own paint mixes ----------
+
+// Every colour that a project paints with, without repeats.
+function listColors(palettes, glows) {
+  const glowColors = glows.flatMap(({ palette }) => glowPalettes.find(({ name }) => name === palette).colors)
+  return [...new Set([...palettes.flatMap(({ colors }) => colors), ...glowColors])]
+}
+
 // ---------- Sliders, tick boxes and palettes ----------
 
 const getControls = () => [
@@ -85,7 +94,7 @@ function choosePalette(slot) {
 
 // ---------- The two buttons ----------
 
-export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, guide, changeTogether, onLoaded }) {
+export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, paints, guide, changeTogether, onLoaded }) {
   const picker = document.querySelector('#project-file')
   const message = document.querySelector('#project-message')
 
@@ -105,6 +114,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     const saved = slots.map(({ slot, palette }) => (isOwn(slot) ? palette : { name: palette.name }))
     const numbers = new Map(slots.map(({ slot }, index) => [slot + 1, index + 1])) // number here -> number in the file
 
+    const glows = glow.save()
+
     return {
       app: APP,
       version: VERSION,
@@ -114,7 +125,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       controls: Object.fromEntries(
         getControls().map((control) => [control.id, isTickBox(control) ? control.checked : control.valueAsNumber]),
       ),
-      glows: glow.save(),
+      glows,
+      mixes: paints.saveMixes(listColors(slots.map(({ palette }) => palette), glows)),
       view: view.save(),
       doneSteps: guide.getDone(),
       parts: Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getMetals(mesh).map((metal) => numbers.get(metal) ?? 0))])),
@@ -166,15 +178,13 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
 
     // A palette with colours is one of your own. One without is built in.
     check(Array.isArray(data.palettes) && data.palettes.length <= 100)
-    const plan = planPalettes(
-      data.palettes.map((palette) => {
-        const builtIn = listPalettes().find(({ slot, palette: { name } }) => !isOwn(slot) && name === palette?.name)
-        const found = palette?.colors ? cleanPalette(palette) : builtIn && getPalette(builtIn.slot)
-        check(found)
-        return found
-      }),
-      replacePalettes,
-    )
+    const palettes = data.palettes.map((palette) => {
+      const builtIn = listPalettes().find(({ slot, palette: { name } }) => !isOwn(slot) && name === palette?.name)
+      const found = palette?.colors ? cleanPalette(palette) : builtIn && getPalette(builtIn.slot)
+      check(found)
+      return found
+    })
+    const plan = planPalettes(palettes, replacePalettes)
     const mainSlot = plan.slots[data.mainPalette - 1]
     check(mainSlot !== undefined)
     const numbers = [0, ...plan.slots.map((slot) => slot + 1)]
@@ -189,6 +199,9 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       checkDirection(spot.normal, 3)
     }
 
+    const mixes = data.mixes ?? [] // older projects do not have this
+    check(Array.isArray(mixes) && mixes.length <= 200 && mixes.every(cleanMix))
+
     const doneSteps = data.doneSteps ?? [] // older projects do not have this
     check(Array.isArray(doneSteps) && doneSteps.length <= 200)
     check(doneSteps.every((key) => typeof key === 'string' && key.length <= 200))
@@ -199,6 +212,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       plan,
       mainSlot,
       glows: data.glows,
+      mixes,
+      colors: listColors(palettes, data.glows),
       doneSteps,
       view: {
         camera: checkDirection(camera, 3),
@@ -226,6 +241,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       project.plan.apply() // adds the project's own palettes to yours, if you do not have them
       choosePalette(project.mainSlot)
       glow.load(project.glows)
+      // Undo puts every mix back exactly. A project file only adds its own mixes to yours.
+      paints.loadMixes(project.mixes, keepView ? project.colors : [])
       parts.setMetals(project.parts)
       guide.setDone(project.doneSteps)
     })
