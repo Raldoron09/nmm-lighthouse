@@ -85,7 +85,7 @@ function choosePalette(slot) {
 
 // ---------- The two buttons ----------
 
-export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, guide, changeTogether }) {
+export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, guide, changeTogether, onLoaded }) {
   const picker = document.querySelector('#project-file')
   const message = document.querySelector('#project-message')
 
@@ -94,7 +94,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     message.classList.toggle('error', isError)
   }
 
-  function save() {
+  // Everything a project holds. Autosave and undo use this too.
+  function getState() {
     const file = getModelFile() // null while the example shapes are showing
     // Palettes are saved by name, so adding new ones later will not mix up old projects.
     // Your own palettes are saved with their colours, in case you delete them.
@@ -104,7 +105,7 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     const saved = slots.map(({ slot, palette }) => (isOwn(slot) ? palette : { name: palette.name }))
     const numbers = new Map(slots.map(({ slot }, index) => [slot + 1, index + 1])) // number here -> number in the file
 
-    const project = {
+    return {
       app: APP,
       version: VERSION,
       model: file ?? { name: 'the example shapes', fingerprint: EXAMPLES },
@@ -119,8 +120,12 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       parts: Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getMetals(mesh).map((metal) => numbers.get(metal) ?? 0))])),
     }
 
+  }
+
+  function save() {
+    const file = getModelFile()
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/json' }))
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(getState())], { type: 'application/json' }))
     const name = file ? file.name.replace(/\.stl$/i, '') : 'example-shapes'
     link.download = `${name}-nmm-project-${Date.now()}.json` // the time keeps every name different
     link.click()
@@ -128,14 +133,16 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     say('Project saved to your downloads.')
   }
 
-  // Reads and checks the text of a project file. Nothing on screen changes here.
-  function readProject(text) {
-    let data
+  function parse(text) {
     try {
-      data = JSON.parse(text)
+      return JSON.parse(text)
     } catch {
       throw damaged()
     }
+  }
+
+  // Checks everything in a project. Nothing on screen changes here.
+  function readProject(data, replacePalettes) {
     if (data?.app !== APP) throw new Error('This is not an NMM Lighthouse project file.')
     if (data.version !== VERSION) throw new Error('This project was made by a different version of the app.')
 
@@ -166,6 +173,7 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
         check(found)
         return found
       }),
+      replacePalettes,
     )
     const mainSlot = plan.slots[data.mainPalette - 1]
     check(mainSlot !== undefined)
@@ -208,23 +216,29 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     }
   }
 
+  // Checks a project, then shows it. "keepView" is for undo, which should not move your view.
+  function restore(data, { keepView = false } = {}) {
+    const project = readProject(keepView ? { ...data, view: view.save() } : data, keepView)
+    changeTogether(() => {
+      glow.stopPlacing()
+      if (!keepView) view.load(project.view) // first, because it also unlocks the light sliders
+      for (const [control, value] of project.controls) setControl(control, value)
+      project.plan.apply() // adds the project's own palettes to yours, if you do not have them
+      choosePalette(project.mainSlot)
+      glow.load(project.glows)
+      parts.setMetals(project.parts)
+      guide.setDone(project.doneSteps)
+    })
+  }
+
   async function open(file) {
     try {
       if (!file.name.toLowerCase().endsWith('.json')) throw new Error('Please choose a project file that ends in .json.')
       if (file.size > MAX_MEGABYTES * 1024 * 1024) {
         throw new Error(`This file is too big. The limit is ${MAX_MEGABYTES} MB.`)
       }
-      const project = readProject(await file.text()) // read straight into memory, nothing is uploaded
-      changeTogether(() => {
-        glow.stopPlacing()
-        view.load(project.view) // first, because it also unlocks the light sliders
-        for (const [control, value] of project.controls) setControl(control, value)
-        project.plan.apply() // adds the project's own palettes to yours, if you do not have them
-        choosePalette(project.mainSlot)
-        glow.load(project.glows)
-        parts.setMetals(project.parts)
-        guide.setDone(project.doneSteps)
-      })
+      restore(parse(await file.text())) // read straight into memory, nothing is uploaded
+      onLoaded()
       say('Project loaded.')
     } catch (error) {
       say(error.message, true)
@@ -239,5 +253,5 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     picker.value = '' // lets you choose the same file again
   })
 
-  return { modelChanged: () => say('') }
+  return { getState, restore, modelChanged: () => say('') }
 }

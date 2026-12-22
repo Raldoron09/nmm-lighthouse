@@ -53,7 +53,8 @@ export function deletePalette(slot) {
 }
 
 // Works out where palettes from a project file will go, without changing anything yet.
-export function planPalettes(list) {
+// With "replace", a palette of yours with the same name gets the old colours back. Undo uses this.
+export function planPalettes(list, replace = false) {
   const planned = [...slots]
   const plan = list.map((palette) => {
     const same = (other) =>
@@ -61,6 +62,10 @@ export function planPalettes(list) {
       other.colors.join() === palette.colors.join() &&
       (other.name === palette.name || other.name.startsWith(`${palette.name} (`))
     let slot = planned.findIndex(same)
+    if (slot < 0 && replace) {
+      slot = planned.findIndex((other, n) => isOwn(n) && other?.name === palette.name)
+      if (slot >= 0) planned[slot] = palette
+    }
     if (slot < 0) {
       slot = planned.indexOf(null)
       if (slot < 0) throw new Error('This project needs more of your own palettes than there is room for. Delete some first.')

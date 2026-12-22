@@ -191,6 +191,35 @@ main {
   border-radius: 4px;
 }
 
+/* The four sidebar tabs stay at the top while you scroll. */
+#tabs {
+  position: sticky;
+  z-index: 1;
+  top: -16px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: -16px -16px 0;
+  padding: 16px 16px 8px;
+  background: #17191d;
+}
+
+#tabs button {
+  padding: 8px 0;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+}
+
+#tabs button:hover {
+  background: #3a3f48;
+}
+
+#tabs [aria-selected='true'] {
+  border-color: #e0b050;
+  font-weight: 600;
+}
+
 /* Each section title is a button that closes or opens the section. */
 #panel legend button {
   padding: 2px 6px;
@@ -240,6 +269,7 @@ main {
   color: #ff9d8a;
 }
 
+#autosave-message:empty,
 #palette-message:empty,
 #paint-message:empty,
 #project-message:empty,
@@ -307,12 +337,123 @@ button:disabled {
   cursor: default;
 }
 
-#toolbar button {
+#toolbar button,
+#views button {
   pointer-events: auto;
+}
+
+/* Look from the front, back and so on. */
+#views {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 4px;
+  color: #e8eaed;
+  font: 13px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#views button {
+  padding: 4px 8px;
+}
+
+/* Asks whether you want your autosaved work back. */
+#offer {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid #e0b050;
+  border-radius: 6px;
+  background: #17191d;
+  color: #e8eaed;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+#offer p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+#shortcuts {
+  max-width: 420px;
+  padding: 20px 24px;
+  border: 1px solid #555b65;
+  border-radius: 8px;
+  background: #17191d;
+  color: #e8eaed;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+#shortcuts::backdrop {
+  background: #000a;
+}
+
+#shortcuts h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+#shortcuts dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+}
+
+#shortcuts dt {
+  font-weight: 600;
+}
+
+#shortcuts dd {
+  margin: 0;
+}
+
+/* Painting mode: no sidebar, and a bigger guide. */
+.painting-mode #panel {
+  display: none;
+}
+
+.painting-mode #tracker {
+  font-size: 18px;
+}
+
+.painting-mode #tracker-steps button {
+  min-width: 38px;
+  height: 38px;
+  border-radius: 19px;
+}
+
+.painting-mode #guide {
+  height: 330px;
+  font-size: 20px;
+}
+
+.painting-mode #guide h2 {
+  font-size: 26px;
+}
+
+.painting-mode #guide .swatch {
+  width: 32px;
+  height: 32px;
+}
+
+.painting-mode #guide button {
+  padding: 12px 18px;
+}
+
+#guide-compare {
+  touch-action: none; /* lets you hold it on a touch screen */
+  user-select: none;
 }
 
 /* Gold while something is locked, so you can see it at a glance. */
 #paint-parts.locked,
+#guide-compare.locked,
 #toolbar .locked {
   border-color: #e0b050;
   background: #e0b050;
@@ -459,7 +600,7 @@ button:disabled {
 /* The contrast check, shown with the black and white view. */
 #contrast {
   position: absolute;
-  bottom: 16px;
+  bottom: 56px;
   left: 16px;
   max-width: 420px;
   padding: 10px 14px;

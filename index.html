@@ -8,9 +8,15 @@
   </head>
   <body>
     <section id="panel" aria-label="Controls">
+      <div id="tabs" role="tablist" aria-label="Sidebar">
+        <button type="button" role="tab" data-tab="model">Model</button>
+        <button type="button" role="tab" data-tab="colours">Colours</button>
+        <button type="button" role="tab" data-tab="light" title="Light, edges and glow">Light</button>
+        <button type="button" role="tab" data-tab="paints">Paints</button>
+      </div>
       <button id="toggle-sections" type="button">Close all sections</button>
 
-      <fieldset id="model-menu">
+      <fieldset id="model-menu" data-tab="model">
         <legend>Your model</legend>
         <p>Drop an STL file anywhere, or choose one. It stays on this computer.</p>
         <button id="choose-model" type="button">Choose STL file</button>
@@ -19,16 +25,17 @@
         <p id="model-message" role="status"></p>
       </fieldset>
 
-      <fieldset id="project-menu">
+      <fieldset id="project-menu" data-tab="model">
         <legend>Your project</legend>
         <p>Saves your materials, colours, light, glow and view. Keep your STL file too, because it is not included.</p>
         <button id="save-project" type="button">Save project</button>
         <button id="load-project" type="button">Load project</button>
         <input id="project-file" type="file" accept=".json" hidden />
         <p id="project-message" role="status"></p>
+        <p id="autosave-message" role="status"></p>
       </fieldset>
 
-      <fieldset id="light-menu">
+      <fieldset id="light-menu" data-tab="light">
         <legend>Light</legend>
         <label for="light-side">Light left / right <output id="light-side-value"></output></label>
         <input id="light-side" type="range" min="-180" max="180" value="-30" />
@@ -36,7 +43,7 @@
         <input id="light-height" type="range" min="-90" max="90" value="35" />
       </fieldset>
 
-      <fieldset id="shape-menu">
+      <fieldset id="shape-menu" data-tab="model">
         <legend>Shapes to rotate</legend>
         <label hidden><input type="checkbox" value="model" /> Your model</label>
         <label><input type="checkbox" value="sphere" /> Sphere</label>
@@ -47,11 +54,11 @@
         <button id="reset-view" type="button">Reset view and shapes</button>
       </fieldset>
 
-      <fieldset id="palette-menu">
+      <fieldset id="palette-menu" data-tab="colours">
         <legend>Palette</legend>
       </fieldset>
 
-      <fieldset id="own-palettes">
+      <fieldset id="own-palettes" data-tab="colours">
         <legend>Your own palettes</legend>
         <button id="edit-palette" type="button">Make a palette</button>
         <div id="palette-options" hidden>
@@ -67,7 +74,7 @@
         <p id="palette-message" role="status"></p>
       </fieldset>
 
-      <fieldset id="parts-menu">
+      <fieldset id="parts-menu" data-tab="colours">
         <legend>Materials by part</legend>
         <button id="paint-parts" type="button">Paint parts</button>
         <div id="parts-options" hidden>
@@ -87,19 +94,18 @@
             <input id="part-brush" type="range" min="1" max="40" value="8" />
           </div>
           <p id="parts-message" role="status"></p>
-          <button id="parts-undo" type="button">Undo</button>
           <button id="parts-clear" type="button">Clear all parts</button>
         </div>
       </fieldset>
 
-      <fieldset id="zone-menu">
+      <fieldset id="zone-menu" data-tab="colours">
         <legend>Zone sizes</legend>
         <p>These sizes are for metal. Leather, cloth and gems have their own.</p>
         <div id="zone-list"></div>
         <button id="reset-sizes" type="button">Reset zone sizes</button>
       </fieldset>
 
-      <fieldset id="edge-menu">
+      <fieldset id="edge-menu" data-tab="light">
         <legend>Edge highlights</legend>
         <label><input id="edges-on" type="checkbox" /> Show edge highlights</label>
         <div id="edge-options" hidden>
@@ -108,7 +114,7 @@
         </div>
       </fieldset>
 
-      <fieldset id="glow-menu">
+      <fieldset id="glow-menu" data-tab="light">
         <legend>Glow (OSL)</legend>
         <label><input id="glow-on" type="checkbox" /> Show glow</label>
         <div id="glow-options" hidden>
@@ -127,7 +133,7 @@
         </div>
       </fieldset>
 
-      <fieldset id="paints-menu">
+      <fieldset id="paints-menu" data-tab="paints">
         <legend>Paints you own</legend>
         <p>Add your paints to see the closest one for each zone. Screen colours only roughly match real paint.</p>
         <label for="paint-search">Search paint ranges</label>
@@ -166,11 +172,27 @@
         <div id="contrast" role="status" hidden></div>
         <div id="toolbar">
           <span id="save-message" role="status"></span>
+          <button id="undo" type="button" title="Ctrl+Z" disabled>Undo</button>
+          <button id="redo" type="button" title="Ctrl+Y" disabled>Redo</button>
           <button id="open-guide" type="button">Painting guide</button>
           <button id="grey-view" type="button">Black and white</button>
           <button id="lock-light" type="button">Lock light</button>
           <button id="lock-view" type="button">Lock view</button>
+          <button id="painting-mode" type="button">Painting mode</button>
           <button id="save-png" type="button">Save PNG</button>
+          <button id="show-shortcuts" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+        </div>
+        <div id="views" role="group" aria-label="Look from">
+          <button type="button" data-view="front">Front</button>
+          <button type="button" data-view="back">Back</button>
+          <button type="button" data-view="left">Left</button>
+          <button type="button" data-view="right">Right</button>
+          <button type="button" data-view="top">Top</button>
+        </div>
+        <div id="offer" role="alert" hidden>
+          <p id="offer-text"></p>
+          <button id="offer-yes" type="button">Bring it back</button>
+          <button id="offer-no" type="button">Start fresh</button>
         </div>
       </div>
 
@@ -182,6 +204,7 @@
         </div>
         <div id="guide-buttons">
           <label><input id="guide-outline" type="checkbox" checked /> Show outline</label>
+          <button id="guide-compare" type="button">Hold to see finished</button>
           <button id="guide-close" type="button">Close guide</button>
           <button id="guide-back" type="button">Back</button>
           <button id="guide-next" type="button">Next</button>
@@ -189,6 +212,25 @@
         </div>
       </section>
     </main>
+
+    <dialog id="shortcuts" aria-labelledby="shortcuts-title">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <dl>
+        <dt>Ctrl+Z</dt><dd>Undo</dd>
+        <dt>Ctrl+Y</dt><dd>Redo</dd>
+        <dt>G</dt><dd>Open or close the painting guide</dd>
+        <dt>← →</dt><dd>Previous or next guide step</dd>
+        <dt>D</dt><dd>Mark the guide step done, or not done</dd>
+        <dt>Hold C</dt><dd>See the finished look during the guide</dd>
+        <dt>P</dt><dd>Painting mode</dd>
+        <dt>Esc</dt><dd>Leave painting mode</dd>
+        <dt>B</dt><dd>Black and white</dd>
+        <dt>L</dt><dd>Lock or unlock the light</dd>
+        <dt>1 2 3 4 5</dt><dd>Look from the front, back, left, right or top</dd>
+        <dt>?</dt><dd>Show this list</dd>
+      </dl>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

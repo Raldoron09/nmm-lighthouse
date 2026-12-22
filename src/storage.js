@@ -8,6 +8,14 @@ export function readStored(key) {
   }
 }
 
+export function forget(key) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Saving is not allowed, so there is nothing to remove.
+  }
+}
+
 // Returns false if the browser does not allow saving.
 export function store(key, value) {
   try {

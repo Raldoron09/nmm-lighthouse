@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import { analyseSurface, prepareParts } from './surface.js'
 
-const MAX_MEGABYTES = 100
-const MAX_TRIANGLES = 2_000_000
+const MAX_MEGABYTES = 250
+const MAX_TRIANGLES = 5_000_000
 const MODEL_RADIUS = 1.4 // every model is scaled to this size
 
 // The file name can lie, so also check that the contents look like an STL.

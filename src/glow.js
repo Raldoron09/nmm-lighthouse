@@ -9,7 +9,7 @@ import { glowPalettes } from './palettes.js'
 const GLOW_ZONES = ['Faint glow', 'Middle glow', 'Bright glow', 'Hot centre'] // outside to inside
 const NO_LIMIT = { layers: 4, blended: false }
 
-export function setupGlow({ material, renderer, scene, camera, canvas, getMeshes, onPlacing, onChange, render }) {
+export function setupGlow({ material, renderer, scene, camera, canvas, pickTriangle, getMeshes, onPlacing, onChange, render }) {
   const { glowColors, glowPosition, glowReach, glowLayers, glowSoftness, glowShadow } = material.uniforms
   const onBox = document.querySelector('#glow-on')
   const options = document.querySelector('#glow-options')
@@ -41,13 +41,10 @@ export function setupGlow({ material, renderer, scene, camera, canvas, getMeshes
   })
   const shadows = [] // made only when needed, because each one uses graphics memory
 
-  const raycaster = new THREE.Raycaster()
+  // x and y go from -1 to 1 across the view.
   function findSurface(x, y) {
-    // Fire an invisible straight line from your eye. x and y go from -1 to 1 across the view.
-    raycaster.setFromCamera(new THREE.Vector2(x, y), camera)
-    const [hit] = raycaster.intersectObjects(getMeshes(), false)
-    if (!hit) return null
-    return { mesh: hit.object, point: hit.object.worldToLocal(hit.point.clone()), normal: hit.face.normal.clone() }
+    const hit = pickTriangle(x, y, getMeshes())
+    return hit && { mesh: hit.object, point: hit.object.worldToLocal(hit.point), normal: hit.normal }
   }
 
   // Look for a starting spot near the middle of the view.
@@ -261,7 +258,7 @@ export function setupGlow({ material, renderer, scene, camera, canvas, getMeshes
         },
       }))
       if (glows.length === 0) glows = [{ ...makeGlow(), source: onBox.checked ? findStart() : null }]
-      selected = 0
+      selected = Math.min(selected, glows.length - 1)
       refresh()
     },
     // The old spots are meaningless on a different model, so start again with one glow.

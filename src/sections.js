@@ -21,7 +21,8 @@ export function setupSections() {
     return button
   })
 
-  const allClosed = () => sections.every(({ id }) => closed.has(id))
+  const inTab = () => sections.filter(({ hidden }) => !hidden) // tabs.js hides the others
+  const allClosed = () => inTab().every(({ id }) => closed.has(id))
 
   function update() {
     sections.forEach((section, index) => {
@@ -35,11 +36,11 @@ export function setupSections() {
 
   allButton.addEventListener('click', () => {
     const open = allClosed()
-    for (const { id } of sections) {
+    for (const { id } of inTab()) {
       if (open) closed.delete(id)
       else closed.add(id)
     }
     update()
   })
-  update()
+  return { refresh: update }
 }

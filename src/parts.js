@@ -1,26 +1,26 @@
 import * as THREE from 'three'
+import { createPartHighlight } from './partHighlight.js'
 import { listPalettes, onPalettesChanged } from './paletteLibrary.js'
 import { surfaceIds, surfaces } from './palettes.js'
 
-const MAX_UNDO = 50
-
 // Lets you give parts of the model their own material: metal, leather, cloth or gem.
 // Every triangle has a "metal" number: 0 = the main palette, 1 = the first palette, and so on.
-export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isBusy, onStart, onChange }) {
+export function setupParts({ scene, render, stage, canvas, pickTriangle, getMeshes, getEveryMesh, isBusy, onStart, onChange }) {
   const startButton = document.querySelector('#paint-parts')
   const options = document.querySelector('#parts-options')
   const metalMenu = document.querySelector('#part-metal')
   const toolMenu = document.querySelector('#part-tools')
   const edgeSlider = document.querySelector('#part-edge')
   const brushSlider = document.querySelector('#part-brush')
-  const undoButton = document.querySelector('#parts-undo')
   const clearButton = document.querySelector('#parts-clear')
   const message = document.querySelector('#parts-message')
 
   let active = false
   let press = null // where a click started, so a drag can still rotate the view
-  let stroke = null // the brush stroke being painted now
-  let history = []
+  let painting = false // true during a brush stroke
+  const highlight = createPartHighlight(scene)
+  let pointedAt = null // the part under the mouse, so we only work it out once
+  let pointer = null // the latest mouse move, handled once per screen refresh
 
   function buildMenu() {
     const before = metalMenu.value
@@ -50,7 +50,6 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
     document.querySelector('#part-brush-row').hidden = tool() !== 'brush'
     document.querySelector('#part-edge-value').value = `${edgeSlider.value}°`
     document.querySelector('#part-brush-value').value = `${brushSlider.value}%`
-    undoButton.disabled = history.length === 0
     canvas.style.cursor = active ? 'crosshair' : ''
     message.textContent =
       tool() === 'brush'
@@ -60,17 +59,13 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
 
   // ---------- Finding triangles ----------
 
-  const raycaster = new THREE.Raycaster()
   function findHit(event) {
     const box = canvas.getBoundingClientRect()
-    raycaster.setFromCamera(
-      new THREE.Vector2(
-        ((event.clientX - box.left) / box.width) * 2 - 1,
-        1 - ((event.clientY - box.top) / box.height) * 2,
-      ),
-      camera,
+    return pickTriangle(
+      ((event.clientX - box.left) / box.width) * 2 - 1,
+      1 - ((event.clientY - box.top) / box.height) * 2,
+      getMeshes(),
     )
-    return raycaster.intersectObjects(getMeshes(), false)[0] ?? null
   }
 
   // Start at one triangle and keep stepping to its neighbours while "allowed" says yes.
@@ -136,58 +131,71 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
     }
   }
 
-  // Returns what the triangles were before, so the change can be undone.
   function apply(mesh, faces, metal) {
     const metals = mesh.geometry.attributes.metal.array
-    const changes = []
+    let changed = false
     for (const f of faces) {
       if (metals[f * 3] === metal) continue
-      changes.push([f, metals[f * 3]])
       metals.fill(metal, f * 3, f * 3 + 3)
+      changed = true
     }
-    if (changes.length > 0) {
-      send(mesh)
-      onChange()
-    }
-    return changes
-  }
-
-  function remember(steps) {
-    const changed = steps.filter(({ changes }) => changes.length > 0)
-    if (changed.length > 0) history = [...history, changed].slice(-MAX_UNDO)
-    refresh()
-  }
-
-  function undo() {
-    const steps = history.pop() ?? []
-    for (const { mesh, changes } of [...steps].reverse()) {
-      const metals = mesh.geometry.attributes.metal.array
-      for (let i = changes.length - 1; i >= 0; i--) metals.fill(changes[i][1], changes[i][0] * 3, changes[i][0] * 3 + 3)
-      send(mesh)
-    }
+    if (!changed) return
+    send(mesh)
     onChange()
-    refresh()
   }
 
   function clear() {
-    remember(
-      getMeshes().map((mesh) => {
-        const count = mesh.geometry.attributes.metal.count / 3
-        return { mesh, changes: apply(mesh, Array.from({ length: count }, (_, f) => f), 0) }
-      }),
-    )
+    for (const mesh of getMeshes()) {
+      mesh.geometry.attributes.metal.array.fill(0)
+      send(mesh)
+    }
+    onChange()
+  }
+
+  // ---------- Showing what a click would change ----------
+
+  function hideHighlight() {
+    if (highlight.hide()) render()
+  }
+
+  function forgetPointer() {
+    pointer = null
+    pointedAt = null
+    hideHighlight()
+  }
+
+  function point() {
+    const event = pointer
+    pointer = null
+    if (!event || !active || painting || press || isBusy()) return
+    const hit = findHit(event)
+    if (!hit) {
+      pointedAt = null
+      hideHighlight()
+      return
+    }
+    // Still on the same part? Then there is nothing new to work out.
+    const settings = `${tool()} ${edgeSlider.value}`
+    if (tool() !== 'brush' && pointedAt?.mesh === hit.object && pointedAt.settings === settings && pointedAt.inside[hit.faceIndex]) return
+    const faces = pick(hit)
+    const inside = new Uint8Array(hit.object.geometry.attributes.metal.count / 3)
+    for (const f of faces) inside[f] = 1
+    pointedAt = { mesh: hit.object, settings, inside }
+    highlight.show(hit.object, faces)
+    render()
   }
 
   // ---------- Mouse ----------
 
-  function brush(event) {
+  function paint(event) {
     const hit = findHit(event)
-    if (hit) stroke.push({ mesh: hit.object, changes: apply(hit.object, pick(hit), Number(metalMenu.value)) })
+    if (hit) apply(hit.object, pick(hit), Number(metalMenu.value))
   }
 
   // "true" at the end means this runs first, before the controls that rotate the view.
   stage.addEventListener('pointerdown', (event) => {
     if (!active || isBusy() || event.target !== canvas || event.button !== 0 || !event.isPrimary) return
+    hideHighlight() // so you can see the real colours
     if (tool() !== 'brush') {
       press = { x: event.clientX, y: event.clientY }
       return
@@ -195,36 +203,42 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
     if (!findHit(event)) return // beside the model: rotate as usual
     event.stopPropagation() // on the model: paint, do not rotate
     canvas.setPointerCapture(event.pointerId)
-    stroke = []
-    brush(event)
+    painting = true
+    paint(event)
   }, true)
 
   stage.addEventListener('pointermove', (event) => {
-    if (stroke && event.isPrimary) brush(event)
+    if (!event.isPrimary) return
+    if (painting) paint(event)
+    else if (active && event.buttons === 0) {
+      if (event.target !== canvas) {
+        forgetPointer()
+        return
+      }
+      if (!pointer) requestAnimationFrame(point)
+      pointer = event
+    }
   }, true)
+  stage.addEventListener('pointerleave', forgetPointer)
 
   stage.addEventListener('pointerup', (event) => {
-    if (stroke) {
-      remember(stroke)
-      stroke = null
-    }
+    painting = false
     if (!press) return
     const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y)
     press = null
-    if (moved > 4) return // that was a drag, not a click
-    const hit = findHit(event)
-    if (hit) remember([{ mesh: hit.object, changes: apply(hit.object, pick(hit), Number(metalMenu.value)) }])
+    if (moved > 4) pointedAt = null // that was a drag, not a click
+    else paint(event)
   }, true)
 
   stage.addEventListener('pointercancel', () => {
-    if (stroke) remember(stroke)
-    stroke = null
+    painting = false
     press = null
   }, true)
 
   function setActive(on) {
     active = on
     if (on) onStart()
+    else forgetPointer()
     refresh()
   }
 
@@ -232,12 +246,13 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
   toolMenu.addEventListener('change', refresh)
   edgeSlider.addEventListener('input', refresh)
   brushSlider.addEventListener('input', refresh)
-  undoButton.addEventListener('click', undo)
   clearButton.addEventListener('click', clear)
   refresh()
 
   return {
     stop: () => active && setActive(false),
+    isPainting: () => painting,
+    hideHighlight,
     // Which metal numbers are on screen now.
     usedMetals() {
       const used = [] // one tick for each number
@@ -247,34 +262,34 @@ export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isB
       }
       return Object.keys(used).map(Number)
     },
-    // After a palette is deleted, nothing may still use its number, not even hidden shapes or Undo.
+    // After a palette is deleted, nothing may still use its number, not even hidden shapes.
     forget(number) {
-      history = []
       for (const mesh of getEveryMesh()) {
         const metals = mesh.geometry.attributes.metal.array
         metals.forEach((metal, i) => metal === number && (metals[i] = 0))
         send(mesh)
       }
-      refresh()
     },
     // Used when you save or load a project: one metal number for each triangle.
-    getMetals: (mesh) => mesh.geometry.attributes.metal.array.filter((_, i) => i % 3 === 0),
+    getMetals(mesh) {
+      const from = mesh.geometry.attributes.metal.array
+      const metals = new Uint8Array(from.length / 3)
+      for (let f = 0; f < metals.length; f++) metals[f] = from[f * 3]
+      return metals
+    },
     setMetals(list) {
-      const steps = []
       for (const { mesh, metals } of list) {
-        const groups = new Map() // metal number -> its triangles
-        metals.forEach((metal, f) => {
-          if (!groups.has(metal)) groups.set(metal, [])
-          groups.get(metal).push(f)
-        })
-        for (const [metal, faces] of groups) steps.push({ mesh, changes: apply(mesh, faces, metal) })
+        const to = mesh.geometry.attributes.metal.array
+        for (let i = 0; i < to.length; i++) to[i] = metals[Math.floor(i / 3)]
+        send(mesh)
       }
-      remember(steps) // so Undo can bring back the parts you had before
+      hideHighlight()
+      onChange()
     },
     modelChanged() {
-      history = []
-      stroke = null
+      painting = false
       press = null
+      forgetPointer()
       refresh()
     },
   }

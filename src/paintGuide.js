@@ -243,6 +243,8 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   const outlineBox = document.querySelector('#guide-outline')
   const doneButton = document.querySelector('#guide-done')
   const done = new Set() // the keys of the steps you have ticked
+  const compareButton = document.querySelector('#guide-compare')
+  let comparing = false
   let steps = []
   let currentKey = '' // the step on screen. A key stays right when steps are added or removed
 
@@ -325,6 +327,28 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
     doneButton.textContent = done.has(step.key) ? 'Mark as not done' : 'Mark step done'
     outlineBox.disabled = !step.outline
+    if (comparing) showFinished()
+    else applyStep(step)
+  }
+
+  // The look of the model at the end of the guide.
+  function showFinished() {
+    zoneControls.showStage(Object.fromEntries(surfaceIds.map((id) => [id, finished])))
+    edges.showStage(true)
+    glow.showStage({ layers: 4, blended: true })
+  }
+
+  // Shows the finished look while you hold the button.
+  function compare(on) {
+    if (guide.hidden || on === comparing) return
+    comparing = on
+    compareButton.classList.toggle('locked', on)
+    if (on) showFinished()
+    else applyStep(steps[getCurrent()])
+  }
+
+  // Shows the model as it should look after this step.
+  function applyStep(step) {
     // Surfaces before this one are finished. Surfaces after it have only their base coat.
     const now = step.surface ? surfaceIds.indexOf(step.surface) : surfaceIds.length
     zoneControls.showStage(
@@ -341,6 +365,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   }
 
   function close() {
+    compare(false)
     guide.hidden = true
     document.body.classList.remove('guide-open')
     openButton.disabled = false
@@ -352,6 +377,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   }
 
   function open() {
+    if (!guide.hidden) return
     guide.hidden = false
     document.body.classList.add('guide-open')
     openButton.disabled = true
@@ -361,14 +387,30 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
 
   // Moves forwards or backwards without ticking anything.
   function move(amount) {
-    currentKey = steps[getCurrent() + amount].key
+    const next = steps[getCurrent() + amount]
+    if (!next) return // already at the first or last step
+    currentKey = next.key
     update()
   }
 
-  openButton.addEventListener('click', () => {
+  function resume() {
+    if (!guide.hidden) return
     currentKey = firstUnfinished().key // carry on where you left off
     open()
+  }
+
+  openButton.addEventListener('click', resume)
+  compareButton.addEventListener('pointerdown', (event) => {
+    compareButton.setPointerCapture(event.pointerId) // notice the release even if the mouse moves away
+    compare(true)
   })
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'keyup']) {
+    compareButton.addEventListener(name, () => compare(false))
+  }
+  compareButton.addEventListener('keydown', ({ key }) => {
+    if (key === ' ' || key === 'Enter') compare(true)
+  })
+  window.addEventListener('blur', () => compare(false))
   backButton.addEventListener('click', () => move(-1))
   nextButton.addEventListener('click', () => {
     if (getCurrent() === steps.length - 1) close()
@@ -391,6 +433,11 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   }
 
   return {
+    open: resume,
+    close,
+    move,
+    compare,
+    isOpen: () => !guide.hidden,
     // Keeps the steps and paint list right when you change the materials.
     refresh: update,
     // Used when you save or load a project.

@@ -11,8 +11,14 @@ import { setupPaintSearch } from './paintSearch.js'
 import { onPalettesChanged } from './paletteLibrary.js'
 import { setupPaletteEditor } from './paletteEditor.js'
 import { setupParts } from './parts.js'
+import { createPicker } from './picker.js'
 import { setupProject } from './project.js'
 import { setupSections } from './sections.js'
+import { setupAutosave } from './autosave.js'
+import { setupHistory } from './history.js'
+import { setupPaintingMode } from './paintingMode.js'
+import { setupShortcuts } from './shortcuts.js'
+import { setupTabs } from './tabs.js'
 import { createShapes } from './shapes.js'
 import { analyseSurface, prepareParts } from './surface.js'
 import { setupZoneControls } from './zoneControls.js'
@@ -167,8 +173,28 @@ function setLocked(locked) {
   drag = null
   controls.enabled = !locked && !glow?.isPlacing() // stops rotating, zooming and sliding
   resetButton.disabled = locked
+  for (const button of viewButtons) button.disabled = locked
   lockButton.textContent = locked ? 'Unlock view' : 'Lock view'
   lockButton.classList.toggle('locked', locked)
+}
+
+// --- Looking from the front, back and so on ---
+// Each arrow points from the middle of the view towards the camera.
+const viewArrows = {
+  front: [0, 0.15, 1],
+  back: [0, 0.15, -1],
+  left: [-1, 0.15, 0],
+  right: [1, 0.15, 0],
+  top: [0, 1, 0.001], // a tiny bit forwards, so the camera knows which way is up
+}
+const viewButtons = [...document.querySelectorAll('#views button')]
+for (const button of viewButtons) {
+  button.addEventListener('click', () => {
+    controls.target.set(0, 0, 0)
+    camera.position.fromArray(viewArrows[button.dataset.view]).setLength(fitDistance)
+    controls.update()
+    render()
+  })
 }
 
 // --- Locking the light onto the model ---
@@ -231,6 +257,7 @@ function savePng() {
   // Draw one large picture, copy it, then go back to the normal size.
   const longSide = Math.max(stage.clientWidth, stage.clientHeight)
   renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), PNG_LONG_SIDE / longSide))
+  parts.hideHighlight()
   glow.update()
   glow.hideBeads()
   renderer.render(scene, camera)
@@ -268,6 +295,14 @@ function showOnly(showingModel) {
   guide.setDone([]) // a new model starts with no ticks
   materialsChanged()
   project.modelChanged()
+  history.modelChanged()
+  autosave.modelChanged()
+}
+
+// Save any last changes while the old model is still here.
+function finishWork() {
+  history.finish()
+  autosave.finish()
 }
 
 function removeModel() {
@@ -279,6 +314,7 @@ function removeModel() {
 }
 
 function showModel(geometry, edgeGeometry, file) {
+  finishWork()
   removeModel()
   model = new THREE.Mesh(geometry, material)
   model.name = 'model'
@@ -290,6 +326,7 @@ function showModel(geometry, edgeGeometry, file) {
 }
 
 function showExamples() {
+  finishWork()
   removeModel()
   showOnly(false)
 }
@@ -335,12 +372,14 @@ for (const shape of shapes.children) {
   edges.attach(shape, edgeGeometry)
 }
 edges.refresh()
+const pickTriangle = createPicker(renderer, scene, camera)
 glow = setupGlow({
   material,
   renderer,
   scene,
   camera,
   canvas,
+  pickTriangle,
   getMeshes: allMeshes,
   onPlacing: (placing) => {
     controls.enabled = !placing && !viewLocked
@@ -350,9 +389,11 @@ glow = setupGlow({
   render,
 })
 const parts = setupParts({
+  scene,
+  render,
   stage,
   canvas,
-  camera,
+  pickTriangle,
   getMeshes: allMeshes,
   getEveryMesh: () => [...shapes.children, ...(model ? [model] : [])],
   isBusy: () => glow.isPlacing(),
@@ -380,7 +421,8 @@ function materialsChanged() {
 document.querySelector('#palette-menu').addEventListener('change', materialsChanged)
 onPalettesChanged(materialsChanged)
 setupPaletteEditor({ zoneControls, parts })
-setupSections()
+const sections = setupSections()
+setupTabs({ onChange: sections.refresh })
 materialsChanged()
 const project = setupProject({
   getMeshes: allMeshes,
@@ -400,6 +442,23 @@ const project = setupProject({
     materialsChanged()
     render()
   },
+  onLoaded: () => history.checkSoon(),
 })
+const history = setupHistory({
+  getState: project.getState,
+  restore: (state) => project.restore(state, { keepView: true }),
+  isBusy: () => parts.isPainting(),
+  onAction: (state) => autosave.note(state),
+})
+const autosave = setupAutosave({
+  getState: project.getState,
+  restore: (state) => {
+    project.restore(state)
+    history.checkSoon()
+  },
+})
+history.modelChanged()
+autosave.modelChanged()
+setupShortcuts({ guide, paintingMode: setupPaintingMode({ guide }), history, isPlacingGlow: glow.isPlacing })
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size
