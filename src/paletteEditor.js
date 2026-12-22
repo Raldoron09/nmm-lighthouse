@@ -89,4 +89,11 @@ export function setupPaletteEditor({ zoneControls, parts }) {
     say('Palette deleted.')
   })
   fill()
+  return {
+    // Used by the paint rack after it saves a palette.
+    show(slot, text) {
+      choose(slot)
+      say(text)
+    },
+  }
 }

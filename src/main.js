@@ -6,6 +6,7 @@ import { setupModelDrop } from './modelDrop.js'
 import { setupGreyView } from './greyView.js'
 import { createNmmMaterial } from './nmmMaterial.js'
 import { setupPaintGuide } from './paintGuide.js'
+import { setupPaintRack } from './paintRack.js'
 import { setupPaints } from './paints.js'
 import { setupPaintSearch } from './paintSearch.js'
 import { onPalettesChanged } from './paletteLibrary.js'
@@ -447,7 +448,8 @@ function materialsChanged() {
 }
 document.querySelector('#palette-menu').addEventListener('change', materialsChanged)
 onPalettesChanged(materialsChanged)
-setupPaletteEditor({ zoneControls, parts })
+const paletteEditor = setupPaletteEditor({ zoneControls, parts })
+setupPaintRack({ paints, zoneName, showPalette: paletteEditor.show })
 setupPrintGuide({
   guide,
   takePictures,

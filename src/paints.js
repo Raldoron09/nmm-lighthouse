@@ -127,7 +127,8 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     refresh,
     getRecipe,
     hasPaints: () => getSolid().length > 0,
-    // Used by the paint search.
+    // Used by the paint search and the paint rack.
+    list: () => paints,
     has: (name) => findSame(name) >= 0,
     add,
     remove,

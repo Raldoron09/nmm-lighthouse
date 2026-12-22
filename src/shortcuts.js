@@ -29,7 +29,7 @@ export function setupShortcuts({ guide, paintingMode, history, isPlacingGlow }) 
 
   // This runs first ("true" at the end), so it can check whether a glow is still being placed.
   window.addEventListener('keydown', (event) => {
-    if (help.open || isTyping(event)) return
+    if (document.querySelector('dialog[open]') || isTyping(event)) return
     const key = event.key.toLowerCase()
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {

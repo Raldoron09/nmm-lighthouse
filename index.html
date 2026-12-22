@@ -60,6 +60,7 @@
 
       <fieldset id="own-palettes" data-tab="colours">
         <legend>Your own palettes</legend>
+        <button type="button" data-open-rack>Make one from paint bottles</button>
         <button id="edit-palette" type="button">Make a palette</button>
         <div id="palette-options" hidden>
           <p>Starts as a copy of the chosen palette.</p>
@@ -136,6 +137,7 @@
       <fieldset id="paints-menu" data-tab="paints">
         <legend>Paints you own</legend>
         <p>Add your paints to see the closest one, or a mix, for each zone. Screen colours only roughly match real paint.</p>
+        <button type="button" data-open-rack>Open the paint rack</button>
         <label for="paint-search">Search paint ranges</label>
         <input id="paint-search" type="search" placeholder="Name or code" autocomplete="off" />
         <select id="paint-brand" aria-label="Brand"></select>
@@ -178,6 +180,7 @@
           <button id="grey-view" type="button">Black and white</button>
           <button id="lock-light" type="button">Lock light</button>
           <button id="lock-view" type="button">Lock view</button>
+          <button type="button" data-open-rack title="Pick paint bottles and build a colour scheme">Paint rack</button>
           <button id="painting-mode" type="button">Painting mode</button>
           <button id="print-guide" type="button" title="Print every step, or save them as a PDF">Print guide</button>
           <button id="save-png" type="button">Save PNG</button>
@@ -231,6 +234,40 @@
         <dt>?</dt><dd>Show this list</dd>
       </dl>
       <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="rack" aria-labelledby="rack-title">
+      <header>
+        <h2 id="rack-title">Paint rack</h2>
+        <button id="rack-close" type="button">Close</button>
+      </header>
+
+      <section id="rack-shelf" aria-label="Paints">
+        <div id="rack-filters">
+          <input id="rack-search" type="search" placeholder="Name or code" aria-label="Search paints" autocomplete="off" />
+          <select id="rack-brand" aria-label="Brand"></select>
+          <select id="rack-range" aria-label="Range"></select>
+          <label><input id="rack-owned" type="checkbox" /> Only paints I own</label>
+          <label title="Metallics, washes, contrast paints and sprays"><input id="rack-special" type="checkbox" /> Show metallics and washes</label>
+          <label>Closest to <input id="rack-near" type="color" value="#9c3339" /></label>
+          <button id="rack-near-off" type="button" hidden>Sort by colour again</button>
+        </div>
+        <div id="rack-families" role="group" aria-label="Colour"></div>
+        <p id="rack-count" role="status"></p>
+        <div id="rack-bottles"></div>
+      </section>
+
+      <section id="scheme" aria-label="Your colour scheme">
+        <div id="rack-detail"></div>
+        <h3>Your colour scheme</h3>
+        <p>Choose a place, then click a bottle. You can also drag bottles.</p>
+        <label>Suggest from <select id="scheme-source"></select></label>
+        <div id="scheme-rows"></div>
+        <button id="scheme-add" type="button">Add another colour</button>
+        <p id="scheme-shopping"></p>
+        <p id="scheme-message" role="status"></p>
+        <button id="scheme-save" type="button">Save palettes and show on model</button>
+      </section>
     </dialog>
 
     <script type="module" src="/src/main.js"></script>

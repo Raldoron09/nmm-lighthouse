@@ -1,30 +1,6 @@
-import ranges from './data/paintRanges.json'
+import { brands, catalogue, listRanges, simplify } from './paintCatalogue.js'
 
 const MAX_SHOWN = 60
-
-// Ignores capitals, accents and punctuation, so "nurgles" finds "Nurgle's".
-const simplify = (text) =>
-  text
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9 ]/g, '')
-
-// "Citadel" is the old name of the Warhammer paints, so both words work.
-const otherNames = { Warhammer: 'citadel games workshop' }
-
-const catalogue = ranges.flatMap(({ brand, range, paints }) =>
-  paints.map(([name, code, color, rough]) => ({
-    name,
-    brand,
-    range,
-    code,
-    color, // empty if no trustworthy colour was found
-    rough: Boolean(rough),
-    label: `${name} (${brand} ${range}${code ? ` ${code}` : ''})`, // the name in your own list
-    simpleName: simplify(name),
-    words: simplify(`${name} ${brand} ${range} ${code} ${otherNames[brand] ?? ''}`),
-  })),
-)
 
 // Search the built-in paint ranges and add paints to your own list.
 export function setupPaintSearch(paints) {
@@ -35,13 +11,11 @@ export function setupPaintSearch(paints) {
   const results = document.querySelector('#paint-results')
 
   brandMenu.append(new Option('All brands', ''))
-  for (const brand of new Set(ranges.map(({ brand }) => brand))) brandMenu.append(new Option(brand, brand))
+  for (const brand of brands) brandMenu.append(new Option(brand, brand))
 
   function fillRanges() {
     rangeMenu.replaceChildren(new Option('All ranges', ''))
-    for (const { brand, range } of ranges) {
-      if (brand === brandMenu.value) rangeMenu.append(new Option(range, range))
-    }
+    for (const range of listRanges(brandMenu.value)) rangeMenu.append(new Option(range, range))
     rangeMenu.disabled = !brandMenu.value // choose a brand first
   }
 
