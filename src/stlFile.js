@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
-import { analyseSurface } from './surface.js'
+import { analyseSurface, prepareParts } from './surface.js'
 
 const MAX_MEGABYTES = 100
 const MAX_TRIANGLES = 2_000_000
@@ -63,7 +63,8 @@ export async function readStlFile(file) {
   geometry.scale(scale, scale, scale)
 
   // Smooth the curves, keep hard edges and flat areas, and find the edges to highlight.
-  const { normals, edges } = analyseSurface(position.array)
+  const { normals, edges, surface } = analyseSurface(position.array)
+  prepareParts(geometry, surface)
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   return { geometry, edges, triangles }
 }

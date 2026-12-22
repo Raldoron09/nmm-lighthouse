@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { glowShader } from './nmmMaterial.js'
+import { glowShader, metalDefines } from './nmmMaterial.js'
 
 export const EXTRAS_LAYER = 1 // things that must not cast glow shadows
 
@@ -10,11 +10,14 @@ const vertexShader = /* glsl */ `
   attribute vec3 other;   // the far end of this edge
   attribute vec3 outward; // the direction the edge points
   attribute float side;
+  attribute float metal;
+  varying float vMetal;
   varying vec3 vPaintOutward;
   varying vec3 vGlowNormal;
   varying vec3 vGlowPosition;
 
   void main() {
+    vMetal = metal;
     vPaintOutward = mat3(paintMatrix) * outward;
     vGlowNormal = mat3(modelMatrix) * outward;
     vGlowPosition = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -32,7 +35,8 @@ const vertexShader = /* glsl */ `
 `
 
 const fragmentShader = /* glsl */ `
-  uniform vec3 zoneColors[5];
+  uniform vec3 zoneColors[ZONE_COLOR_COUNT];
+  varying float vMetal;
   uniform vec3 lightDirection;
   varying vec3 vPaintOutward;
   ${glowShader}
@@ -40,7 +44,9 @@ const fragmentShader = /* glsl */ `
   void main() {
     // Edges that face the light are brightest. Edges in shadow only get the midtone.
     float lit = dot(normalize(vPaintOutward), lightDirection);
-    vec3 color = lit > 0.75 ? zoneColors[4] : lit > 0.0 ? zoneColors[3] : zoneColors[2];
+    int first = int(vMetal + 0.5) * 5;
+    int zone = lit > 0.75 ? 4 : lit > 0.0 ? 3 : 2;
+    vec3 color = zoneColors[first + zone];
     gl_FragColor = vec4(addGlow(color), 1.0);
     #include <colorspace_fragment>
   }
@@ -57,6 +63,7 @@ export function setupEdges({ material, preparePaint, render }) {
     vertexShader,
     fragmentShader,
     side: THREE.DoubleSide,
+    defines: metalDefines,
     // Sharing the same values means light, palette and glow changes apply to both.
     uniforms: { ...material.uniforms, edgeWidth: { value: 0.009 } },
   })

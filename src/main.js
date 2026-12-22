@@ -5,8 +5,9 @@ import { setupGlow } from './glow.js'
 import { setupModelDrop } from './modelDrop.js'
 import { createNmmMaterial } from './nmmMaterial.js'
 import { setupPaintGuide } from './paintGuide.js'
+import { setupParts } from './parts.js'
 import { createShapes } from './shapes.js'
-import { analyseSurface } from './surface.js'
+import { analyseSurface, prepareParts } from './surface.js'
 import { setupZoneControls } from './zoneControls.js'
 import './style.css'
 
@@ -218,6 +219,8 @@ function showOnly(showingModel) {
   resize()
   resetView()
   glow.modelChanged()
+  parts.modelChanged()
+  guide.refresh()
 }
 
 function removeModel() {
@@ -278,8 +281,10 @@ updateSelection()
 const zoneControls = setupZoneControls(material, render)
 const edges = setupEdges({ material, preparePaint, render })
 for (const shape of shapes.children) {
-  const points = (shape.geometry.index ? shape.geometry.toNonIndexed() : shape.geometry).attributes.position.array
-  edges.attach(shape, analyseSurface(points).edges)
+  if (shape.geometry.index) shape.geometry = shape.geometry.toNonIndexed()
+  const { edges: edgeGeometry, surface } = analyseSurface(shape.geometry.attributes.position.array)
+  prepareParts(shape.geometry, surface)
+  edges.attach(shape, edgeGeometry)
 }
 edges.refresh()
 glow = setupGlow({
@@ -289,9 +294,24 @@ glow = setupGlow({
   camera,
   canvas,
   getMeshes: () => (model ? [model] : shapes.children),
-  onPlacing: (placing) => (controls.enabled = !placing && !viewLocked),
+  onPlacing: (placing) => {
+    controls.enabled = !placing && !viewLocked
+    if (placing) parts.stop() // one click tool at a time
+  },
   render,
 })
-setupPaintGuide(zoneControls, glow, edges)
+const parts = setupParts({
+  stage,
+  canvas,
+  camera,
+  getMeshes: () => (model ? [model] : shapes.children),
+  isBusy: () => glow.isPlacing(),
+  onStart: () => glow.stopPlacing(),
+  onChange: () => {
+    guide.refresh()
+    render()
+  },
+})
+const guide = setupPaintGuide(zoneControls, glow, edges, parts)
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size

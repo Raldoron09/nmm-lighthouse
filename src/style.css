@@ -211,6 +211,7 @@ button:disabled {
 }
 
 /* Gold while something is locked, so you can see it at a glance. */
+#paint-parts.locked,
 #toolbar .locked {
   border-color: #e0b050;
   background: #e0b050;
@@ -225,15 +226,28 @@ button:disabled {
 }
 
 #edge-options,
+#parts-options,
+#part-tools,
 #glow-options {
   display: grid;
   gap: 8px;
+}
+
+#part-metal {
+  padding: 6px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+  background: #2c3037;
+  color: inherit;
+  font: inherit;
 }
 
 #glow-message:empty {
   display: none;
 }
 
+#panel #part-edge-row label,
+#panel #part-brush-row label,
 #panel #edge-options > label,
 #panel #glow-options > label:not(.tick) {
   justify-content: space-between;

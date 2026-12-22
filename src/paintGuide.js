@@ -129,7 +129,7 @@ const glowSteps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls, glow, edges) {
+export function setupPaintGuide(zoneControls, glow, edges, parts) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
@@ -140,6 +140,7 @@ export function setupPaintGuide(zoneControls, glow, edges) {
   let steps = metalSteps
 
   function showStep() {
+    const metals = parts.usedMetals()
     steps = [...metalSteps, ...(edges.isOn() ? [edgeStep] : []), ...(glow.isOn() ? glowSteps : [])]
     current = Math.min(current, steps.length - 1)
     const step = steps[current]
@@ -148,7 +149,7 @@ export function setupPaintGuide(zoneControls, glow, edges) {
 
     document.querySelector('#guide-paints').replaceChildren(
       ...[
-        ...step.paints.map(zoneControls.getPaint),
+        ...step.paints.flatMap((number) => zoneControls.getPaints(number, metals)),
         ...(step.glowPaints ?? []).map(glow.getPaint),
       ].map(({ name, color }) => {
         const item = document.createElement('li')
@@ -212,5 +213,12 @@ export function setupPaintGuide(zoneControls, glow, edges) {
     document.querySelector(menu).addEventListener('change', () => {
       if (!guide.hidden) showStep()
     })
+  }
+
+  return {
+    // Keeps the paint list right when you change the metals during the guide.
+    refresh: () => {
+      if (!guide.hidden) showStep()
+    },
   }
 }

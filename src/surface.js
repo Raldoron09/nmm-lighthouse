@@ -41,6 +41,13 @@ function weld(points) {
   return { ids, unique }
 }
 
+// Adds what the parts tool needs: a metal number for every corner, and which triangles touch.
+export function prepareParts(geometry, surface) {
+  const count = geometry.attributes.position.count
+  geometry.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(count), 1))
+  geometry.userData.surface = surface
+}
+
 // Works out smooth directions for every corner, and finds the sharp outer edges.
 // "points" is a flat list of numbers: 9 for each triangle.
 export function analyseSurface(points) {
@@ -129,11 +136,14 @@ export function analyseSurface(points) {
     return -1
   }
 
+  const neighbours = new Int32Array(corners)
+  for (let i = 0; i < corners; i++) neighbours[i] = across(Math.floor(i / 3), i % 3)
+
   // Slivers copy the direction of the triangle beside their longest side.
   for (let pass = 0; pass < 3; pass++) {
     for (let f = 0; f < faces; f++) {
       if (!sliver[f]) continue
-      const g = across(f, longest[f])
+      const g = neighbours[f * 3 + longest[f]]
       if (g >= 0) for (let k = 0; k < 3; k++) direction[f * 3 + k] = direction[g * 3 + k]
     }
   }
@@ -161,7 +171,8 @@ export function analyseSurface(points) {
     normals[i * 3 + 2] = length ? z / length : direction[f * 3 + 2]
   }
 
-  return { normals, edges: findEdges() }
+  // "surface" is used to pick parts of the model.
+  return { normals, edges: findEdges(), surface: { neighbours, direction: Float32Array.from(direction) } }
 
   function findEdges() {
     const edgeLimit = cosine(EDGE_ANGLE)
@@ -174,7 +185,7 @@ export function analyseSurface(points) {
     for (let f = 0; f < faces; f++) {
       if (sliver[f]) continue
       for (let k = 0; k < 3; k++) {
-        const g = across(f, k)
+        const g = neighbours[f * 3 + k]
         if (g <= f || sliver[g] || similar(f, g) > edgeLimit) continue
         const from = f * 3 + k
         const to = f * 3 + ((k + 1) % 3)
@@ -222,6 +233,8 @@ export function analyseSurface(points) {
     geometry.setAttribute('other', new THREE.BufferAttribute(other, 3))
     geometry.setAttribute('outward', new THREE.BufferAttribute(outward, 3))
     geometry.setAttribute('side', new THREE.BufferAttribute(side, 1))
+    geometry.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(edges.length * 4), 1))
+    geometry.userData.faces = Int32Array.from(edges, ({ f }) => f) // the triangle beside each edge
     geometry.setIndex(new THREE.BufferAttribute(index, 1))
     return geometry
   }

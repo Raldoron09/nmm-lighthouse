@@ -39,6 +39,31 @@
         <legend>Palette</legend>
       </fieldset>
 
+      <fieldset id="parts-menu">
+        <legend>Metals by part</legend>
+        <button id="paint-parts" type="button">Paint parts</button>
+        <div id="parts-options" hidden>
+          <label for="part-metal">Metal</label>
+          <select id="part-metal"></select>
+          <div id="part-tools" role="radiogroup" aria-label="What to paint">
+            <label><input type="radio" name="part-tool" value="piece" checked /> Whole separate piece</label>
+            <label><input type="radio" name="part-tool" value="area" /> Area up to sharp edges</label>
+            <label><input type="radio" name="part-tool" value="brush" /> Brush</label>
+          </div>
+          <div id="part-edge-row">
+            <label for="part-edge">Stop at edges over <output id="part-edge-value"></output></label>
+            <input id="part-edge" type="range" min="5" max="85" step="5" value="30" />
+          </div>
+          <div id="part-brush-row">
+            <label for="part-brush">Brush size <output id="part-brush-value"></output></label>
+            <input id="part-brush" type="range" min="1" max="40" value="8" />
+          </div>
+          <p id="parts-message" role="status"></p>
+          <button id="parts-undo" type="button">Undo</button>
+          <button id="parts-clear" type="button">Clear all parts</button>
+        </div>
+      </fieldset>
+
       <fieldset id="zone-list">
         <legend>Zone sizes</legend>
       </fieldset>

@@ -1,4 +1,8 @@
 import * as THREE from 'three'
+import { palettes } from './palettes.js'
+
+// Room for the main palette plus every palette in the list, five colours each.
+export const metalDefines = { ZONE_COLOR_COUNT: 5 * (palettes.length + 1) }
 
 // Runs once for every corner point of a shape: works out where it is on screen.
 const vertexShader = /* glsl */ `
@@ -9,10 +13,13 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormal;    // which way the surface faces
   varying vec3 vPosition;  // where the point is in the scene
   varying vec3 vFromCentre; // where the point is, measured from the shape's centre
+  attribute float metal; // which metal this triangle has, 0 = the main palette
+  varying float vMetal;
   varying vec3 vGlowNormal;   // the same, but always where you see the shape now
   varying vec3 vGlowPosition;
 
   void main() {
+    vMetal = metal;
     vGlowNormal = mat3(modelMatrix) * normal;
     vGlowPosition = (modelMatrix * vec4(position, 1.0)).xyz;
     vec4 paintPosition = paintMatrix * vec4(position, 1.0);
@@ -81,7 +88,8 @@ export const glowShader = /* glsl */ `
 
 // Runs once for every pixel: picks one of the five colours.
 const fragmentShader = /* glsl */ `
-  uniform vec3 zoneColors[5];
+  uniform vec3 zoneColors[ZONE_COLOR_COUNT]; // five colours for each metal
+  varying float vMetal;
   uniform vec3 lightDirection;
   uniform vec3 eyePosition; // where you look from, or looked from when you locked the light
   uniform float zoneLimits[4]; // where each zone ends, brightest zone first
@@ -117,12 +125,13 @@ const fragmentShader = /* glsl */ `
 
     // 4. Turn that distance into a flat colour.
     float pixel = max(fwidth(distanceFromLight) * 0.7, 0.0001);
-    vec3 color = zoneColors[4];
-    color = mix(color, zoneColors[3], past(zoneLimits[0], distanceFromLight, max(pixel, softness[0])));
-    color = mix(color, zoneColors[2], past(zoneLimits[1], distanceFromLight, max(pixel, softness[1])));
-    color = mix(color, zoneColors[1], past(zoneLimits[2], distanceFromLight, max(pixel, softness[2])));
-    color = mix(color, zoneColors[0], past(zoneLimits[3], distanceFromLight, max(pixel, softness[3])));
-    color = mix(color, zoneColors[1], past(bounceStart, distanceFromLight, max(pixel, softness[4])));
+    int first = int(vMetal + 0.5) * 5; // where this metal's colours start in the list
+    vec3 color = zoneColors[first + 4];
+    color = mix(color, zoneColors[first + 3], past(zoneLimits[0], distanceFromLight, max(pixel, softness[0])));
+    color = mix(color, zoneColors[first + 2], past(zoneLimits[1], distanceFromLight, max(pixel, softness[1])));
+    color = mix(color, zoneColors[first + 1], past(zoneLimits[2], distanceFromLight, max(pixel, softness[2])));
+    color = mix(color, zoneColors[first + 0], past(zoneLimits[3], distanceFromLight, max(pixel, softness[3])));
+    color = mix(color, zoneColors[first + 1], past(bounceStart, distanceFromLight, max(pixel, softness[4])));
 
     // 5. In the painting guide, draw a thin line along the edge you are painting.
     for (int i = 0; i < 5; i++) {
@@ -143,12 +152,12 @@ export function createNmmMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader,
     // PI is not built in to this kind of shader, so define it here.
-    defines: { PI: Math.PI },
+    defines: { PI: Math.PI, ...metalDefines },
     fragmentShader,
     // Uniforms are values we can change while the app runs.
     // zoneControls.js fills in the colours and sizes.
     uniforms: {
-      zoneColors: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
+      zoneColors: { value: Array.from({ length: metalDefines.ZONE_COLOR_COUNT }, () => new THREE.Color()) },
       lightDirection: { value: new THREE.Vector3(0, 1, 0) },
       eyePosition: { value: new THREE.Vector3() },
       paintMatrix: { value: new THREE.Matrix4() },

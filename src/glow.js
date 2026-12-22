@@ -154,6 +154,7 @@ export function setupGlow({ material, renderer, scene, camera, canvas, getMeshes
     },
     hideBead: () => (bead.visible = false),
     isPlacing: () => placing,
+    stopPlacing: () => placing && setPlacing(false),
     // The old spot is meaningless on a different model, so find a new one.
     modelChanged() {
       if (placing) setPlacing(false)

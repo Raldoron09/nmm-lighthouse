@@ -95,11 +95,16 @@ export function setupZoneControls(material, render) {
     render()
   }
 
-  const currentColors = () => palettes[paletteMenu.querySelector('input:checked').value].colors
+  const mainPalette = () => palettes[paletteMenu.querySelector('input:checked').value]
+  // Metal 0 is the main palette. The others are the palettes in order.
+  const paletteOf = (metal) => (metal === 0 ? mainPalette() : palettes[metal - 1])
 
   function updatePalette() {
-    const colors = currentColors()
-    zoneColors.value.forEach((color, index) => color.set(colors[stage.shows[index]]))
+    const { colors } = mainPalette()
+    zoneColors.value.forEach((color, index) => {
+      const metal = Math.floor(index / 5)
+      color.set(paletteOf(metal).colors[stage.shows[index % 5]])
+    })
     for (const row of rows) row.swatch.style.backgroundColor = colors[row.zone.color]
     render()
   }
@@ -116,10 +121,15 @@ export function setupZoneControls(material, render) {
 
   // Used by the painting guide.
   return {
-    getPaint: (number) => ({
-      name: zones.find((zone) => zone.color === number).name,
-      color: currentColors()[number],
-    }),
+    // One paint for each metal in use, for example the midtone of steel and of gold.
+    getPaints(number, metals) {
+      const zoneName = zones.find((zone) => zone.color === number).name
+      const used = [...new Set(metals.map(paletteOf))]
+      return used.map(({ name, colors }) => ({
+        name: used.length > 1 ? `${name} ${zoneName.toLowerCase()}` : zoneName,
+        color: colors[number],
+      }))
+    },
     showStage(newStage) {
       stage = newStage ?? allZones
       outlined.value = [0, 1, 2, 3, 4].map((edge) => (stage.outline?.includes(edge) ? 1 : 0))
