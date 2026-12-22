@@ -217,10 +217,38 @@ button:disabled {
   color: #17191d;
 }
 
-#panel #palette-menu {
+#panel #palette-menu,
+#glow-colors {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
+}
+
+#glow-options {
+  display: grid;
+  gap: 8px;
+}
+
+#glow-message:empty {
+  display: none;
+}
+
+#panel #glow-options > label {
+  justify-content: space-between;
+}
+
+#glow-key {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#glow-key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 #panel #zone-list label {

@@ -4,7 +4,7 @@
 // "outline": edges to mark. 0 white/highlight, 1 highlight/midtone,
 //            2 midtone/shadow, 3 shadow/deep shadow, 4 deep shadow/bounce light.
 // "blend": edges to soften, using the same numbers.
-const steps = [
+const metalSteps = [
   {
     title: 'Base coat: midtone',
     paints: [2],
@@ -66,7 +66,7 @@ const steps = [
     ],
   },
   {
-    title: 'Blend the light edges and finish',
+    title: 'Blend the light edges',
     paints: [2, 3, 4],
     shows: [0, 1, 2, 3, 4],
     blend: [0, 1, 2, 3, 4],
@@ -78,7 +78,45 @@ const steps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls) {
+// Extra steps when the glow is switched on. Glow colours: 0 faint, 1 middle, 2 bright, 3 hot centre.
+// "layers" is how many glow zones to show.
+const finishedMetal = { paints: [], shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4] }
+const glowSteps = [
+  {
+    ...finishedMetal,
+    title: 'Glaze the faint glow',
+    glowPaints: [0],
+    glow: { layers: 1, blended: false },
+    tips: [
+      'Thin the colour until it is see-through and brush it over the whole glow area. The metal should still show.',
+      'Only paint surfaces that face the light. Leave the sides that face away.',
+    ],
+  },
+  {
+    ...finishedMetal,
+    title: 'Build up the glow',
+    glowPaints: [1, 2],
+    glow: { layers: 3, blended: false },
+    tips: [
+      'Add the middle glow closer to the light, then the bright glow closer still.',
+      'Edges and raised details that face the light catch the most colour.',
+      'The glow must never be brighter than its source.',
+    ],
+  },
+  {
+    ...finishedMetal,
+    title: 'Paint the source and blend the glow',
+    glowPaints: [3],
+    glow: { layers: 4, blended: true },
+    tips: [
+      'Paint the source itself with the hot centre colour. It should be the brightest spot on the model.',
+      'Soften each glow edge with thin glazes of the darker glow colour next to it.',
+      'If the glow looks weak, darken the metal around it instead of adding more white.',
+    ],
+  },
+]
+
+export function setupPaintGuide(zoneControls, glow) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
@@ -86,14 +124,20 @@ export function setupPaintGuide(zoneControls) {
   const outlineBox = document.querySelector('#guide-outline')
   let current = 0
 
+  let steps = metalSteps
+
   function showStep() {
+    steps = glow.isOn() ? [...metalSteps, ...glowSteps] : metalSteps
+    current = Math.min(current, steps.length - 1)
     const step = steps[current]
     document.querySelector('#guide-title').textContent =
       `Step ${current + 1} of ${steps.length}: ${step.title}`
 
     document.querySelector('#guide-paints').replaceChildren(
-      ...step.paints.map((number) => {
-        const { name, color } = zoneControls.getPaint(number)
+      ...[
+        ...step.paints.map(zoneControls.getPaint),
+        ...(step.glowPaints ?? []).map(glow.getPaint),
+      ].map(({ name, color }) => {
         const item = document.createElement('li')
         const swatch = document.createElement('span')
         swatch.className = 'swatch'
@@ -114,6 +158,7 @@ export function setupPaintGuide(zoneControls) {
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
     outlineBox.disabled = !step.outline
     zoneControls.showStage({ ...step, outline: outlineBox.checked ? step.outline : [] })
+    glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
 
   function close() {
@@ -121,6 +166,7 @@ export function setupPaintGuide(zoneControls) {
     document.body.classList.remove('guide-open')
     openButton.disabled = false
     zoneControls.showStage(null) // back to the normal five flat zones
+    glow.showStage(null)
     openButton.focus()
   }
 
@@ -146,8 +192,10 @@ export function setupPaintGuide(zoneControls) {
   })
   document.querySelector('#guide-close').addEventListener('click', close)
   outlineBox.addEventListener('change', showStep)
-  // Show the new paint colours if you change palette during the guide.
-  document.querySelector('#palette-menu').addEventListener('change', () => {
-    if (!guide.hidden) showStep()
-  })
+  // Show the new paint colours if you change palette or glow during the guide.
+  for (const menu of ['#palette-menu', '#glow-menu']) {
+    document.querySelector(menu).addEventListener('change', () => {
+      if (!guide.hidden) showStep()
+    })
+  }
 }

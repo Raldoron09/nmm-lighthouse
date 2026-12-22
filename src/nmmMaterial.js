@@ -9,8 +9,12 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormal;    // which way the surface faces
   varying vec3 vPosition;  // where the point is in the scene
   varying vec3 vFromCentre; // where the point is, measured from the shape's centre
+  varying vec3 vGlowNormal;   // the same, but always where you see the shape now
+  varying vec3 vGlowPosition;
 
   void main() {
+    vGlowNormal = mat3(modelMatrix) * normal;
+    vGlowPosition = (modelMatrix * vec4(position, 1.0)).xyz;
     vec4 paintPosition = paintMatrix * vec4(position, 1.0);
     vNormal = mat3(paintMatrix) * normal;
     vPosition = paintPosition.xyz;
@@ -29,11 +33,18 @@ const fragmentShader = /* glsl */ `
   uniform float softness[5];   // how far each edge is blended, 0 = a crisp edge
   uniform float outlined[5];   // 1 = draw a line along this edge
   uniform vec3 outlineColor;
+  uniform vec3 glowColors[4];  // faint, middle, bright, hot centre
+  uniform vec3 glowPosition;
+  uniform float glowReach;
+  uniform float glowSoftness;
+  uniform int glowLayers;      // how many glow zones to show, 0 = no glow
   uniform float roomSize;      // size of the pretend room that the metal reflects
 
   varying vec3 vNormal;
   varying vec3 vPosition;
   varying vec3 vFromCentre;
+  varying vec3 vGlowNormal;
+  varying vec3 vGlowPosition;
 
   // 0 before the limit, 1 after it. A crisp edge still blends about one pixel,
   // to avoid jagged lines.
@@ -77,6 +88,18 @@ const fragmentShader = /* glsl */ `
       color = mix(color, outlineColor, outlined[i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
     }
 
+    // 6. Glow (OSL). It is strongest on surfaces that are close to the source and face it.
+    vec3 toGlow = glowPosition - vGlowPosition;
+    float closeness = max(1.0 - length(toGlow) / glowReach, 0.0);
+    float towards = max((dot(normalize(vGlowNormal), normalize(toGlow)) + 0.35) / 1.35, 0.0);
+    float glow = closeness * towards;
+    float glowBlend = max(fwidth(glow) * 0.7, max(glowSoftness, 0.0001));
+    // The outer zones are see-through, like a glaze, so the metal still shows underneath.
+    if (glowLayers > 0) color = mix(color, glowColors[0], 0.55 * past(0.12, glow, glowBlend));
+    if (glowLayers > 1) color = mix(color, glowColors[1], 0.8 * past(0.3, glow, glowBlend));
+    if (glowLayers > 2) color = mix(color, glowColors[2], past(0.5, glow, glowBlend));
+    if (glowLayers > 3) color = mix(color, glowColors[3], past(0.7, glow, glowBlend));
+
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
   }
@@ -100,6 +123,12 @@ export function createNmmMaterial() {
       softness: { value: [0, 0, 0, 0, 0] },
       outlined: { value: [0, 0, 0, 0, 0] },
       outlineColor: { value: new THREE.Color('#ff3ea5') },
+      // glow.js fills these in.
+      glowColors: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
+      glowPosition: { value: new THREE.Vector3() },
+      glowReach: { value: 1 },
+      glowSoftness: { value: 0 },
+      glowLayers: { value: 0 },
       roomSize: { value: 3 },
     },
   })

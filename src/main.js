@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { setupGlow } from './glow.js'
 import { setupModelDrop } from './modelDrop.js'
 import { createNmmMaterial } from './nmmMaterial.js'
 import { setupPaintGuide } from './paintGuide.js'
@@ -34,7 +35,10 @@ function preparePaint() {
 }
 for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 
+let glow = null // the OSL tool, set up near the end of this file
+
 function render() {
+  glow?.update()
   renderer.render(scene, camera)
 }
 
@@ -120,7 +124,7 @@ canvas.addEventListener('pointerdown', (event) => {
   drag = null
   // Ctrl, Shift or Cmd + drag slides the view, so leave those to OrbitControls.
   const slidesView = event.ctrlKey || event.shiftKey || event.metaKey
-  if (viewLocked || selectedShapes.length === 0 || event.button !== 0 || !event.isPrimary || slidesView) return
+  if (viewLocked || glow?.isPlacing() || selectedShapes.length === 0 || event.button !== 0 || !event.isPrimary || slidesView) return
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
   canvas.setPointerCapture(event.pointerId) // keep going if the mouse leaves the view
 })
@@ -145,7 +149,7 @@ const resetButton = document.querySelector('#reset-view')
 function setLocked(locked) {
   viewLocked = locked
   drag = null
-  controls.enabled = !locked // stops rotating, zooming and sliding
+  controls.enabled = !locked && !glow?.isPlacing() // stops rotating, zooming and sliding
   resetButton.disabled = locked
   lockButton.textContent = locked ? 'Unlock view' : 'Lock view'
   lockButton.classList.toggle('locked', locked)
@@ -177,7 +181,9 @@ function savePng() {
   // Draw one large picture, copy it, then go back to the normal size.
   const longSide = Math.max(stage.clientWidth, stage.clientHeight)
   renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), PNG_LONG_SIDE / longSide))
-  render()
+  glow.update()
+  glow.hideBead()
+  renderer.render(scene, camera)
   canvas.toBlob((blob) => {
     if (!blob) {
       saveMessage.textContent = 'Could not save the picture.'
@@ -207,6 +213,7 @@ function showOnly(showingModel) {
   updateSelection()
   resize()
   resetView()
+  glow.modelChanged()
 }
 
 function removeModel() {
@@ -263,6 +270,15 @@ resize()
 updateLight()
 updateSelection()
 const zoneControls = setupZoneControls(material, render)
-setupPaintGuide(zoneControls)
+glow = setupGlow({
+  material,
+  scene,
+  camera,
+  canvas,
+  getMeshes: () => (model ? [model] : shapes.children),
+  onPlacing: (placing) => (controls.enabled = !placing && !viewLocked),
+  render,
+})
+setupPaintGuide(zoneControls, glow)
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size
