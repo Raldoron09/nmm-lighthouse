@@ -1,4 +1,5 @@
 import { getBrightness, toOklab } from './colorMath.js'
+import { getRecessColor } from './recess.js'
 import { describeRecipe, findHalfway } from './recipes.js'
 
 const MAX_AMOUNT = 12 // drops of one paint
@@ -31,7 +32,7 @@ function compare(mixed, wanted) {
 }
 
 // A window over the 3D view that shows your colours and mixes as if they were on a wet palette.
-export function setupWetPalette({ paints, guide, glow, getMaterials, zoneName, findLabel }) {
+export function setupWetPalette({ paints, guide, glow, recess, getMaterials, zoneName, findLabel }) {
   const get = (id) => document.querySelector(`#${id}`)
   const panel = get('wet-palette')
   const openButton = get('open-wet-palette')
@@ -63,6 +64,9 @@ export function setupWetPalette({ paints, guide, glow, getMaterials, zoneName, f
         return makePuddle(`${name}|${n}`, zone, `${name} ${zone.toLowerCase()}`, color, inStep && step.paints.includes(n))
       })
       const items = [zones[0]]
+      if (recess.isOn()) {
+        items.unshift(makePuddle(`${name}|recess`, 'Recess line', `${name} recess line`, getRecessColor(colors[0]), step?.recessPaint))
+      }
       for (let n = 0; n < 4; n++) {
         const [first, second] = [zones[n], zones[n + 1]]
         const crisp = surface === 'gem' && n === 3 // the white dot of a gem is never blended

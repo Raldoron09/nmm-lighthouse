@@ -473,6 +473,7 @@ button:disabled {
 }
 
 #zone-list,
+#recess-options,
 #edge-options,
 #palette-options,
 #palette-colors,
@@ -509,6 +510,7 @@ button:disabled {
 #panel #light-menu label,
 #panel #part-edge-row label,
 #panel #part-brush-row label,
+#panel #recess-options > label,
 #panel #edge-options > label,
 #panel #glow-options > label:not(.tick) {
   justify-content: space-between;

@@ -1,6 +1,7 @@
 import { MAX_GLOWS } from './nmmMaterial.js'
 import { cleanMix } from './paints.js'
 import { cleanPalette, getPalette, isOwn, listPalettes, planPalettes } from './paletteLibrary.js'
+import { getRecessColor } from './recess.js'
 import { glowPalettes } from './palettes.js'
 
 const APP = 'nmm-lighthouse'
@@ -67,14 +68,14 @@ function unpackMetals(pairs, count, numbers) {
 // Every colour that a project paints with, without repeats.
 function listColors(palettes, glows) {
   const glowColors = glows.flatMap(({ palette }) => glowPalettes.find(({ name }) => name === palette).colors)
-  return [...new Set([...palettes.flatMap(({ colors }) => colors), ...glowColors])]
+  return [...new Set([...palettes.flatMap(({ colors }) => [...colors, getRecessColor(colors[0])]), ...glowColors])]
 }
 
 // ---------- Sliders, tick boxes and palettes ----------
 
 const getControls = () => [
   ...document.querySelectorAll(
-    ['#light-side', '#light-height', '#zone-list input', '#edge-menu input', '#glow-on', '#glow-shadows'].join(),
+    ['#light-side', '#light-height', '#zone-list input', '#recess-menu input', '#edge-menu input', '#glow-on', '#glow-shadows'].join(),
   ),
 ]
 const isTickBox = (control) => control.type === 'checkbox'
@@ -171,7 +172,11 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
 
     const meshes = getMeshes()
     const controls = getControls().map((control) => {
-      const value = data.controls?.[control.id]
+      let value = data.controls?.[control.id]
+      // Projects from before recess shading do not have these, so use the starting values.
+      if (value === undefined && control.id.startsWith('recess-')) {
+        value = isTickBox(control) ? control.defaultChecked : Number(control.defaultValue)
+      }
       check(isTickBox(control) ? typeof value === 'boolean' : Number.isFinite(value))
       return [control, value]
     })

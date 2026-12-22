@@ -28,6 +28,7 @@ const vertexShader = /* glsl */ `
   varying float vMetal;
   varying vec3 vGlowNormal;   // the same, but always where you see the shape now
   varying vec3 vGlowPosition;
+  varying vec3 vViewPosition; // where the point is, seen from the camera
 
   void main() {
     vMetal = metal;
@@ -37,7 +38,8 @@ const vertexShader = /* glsl */ `
     vNormal = mat3(paintMatrix) * normal;
     vPosition = paintPosition.xyz;
     vFromCentre = paintPosition.xyz - paintMatrix[3].xyz;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vViewPosition = (modelViewMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * vec4(vViewPosition, 1.0);
   }
 `
 
@@ -116,6 +118,45 @@ export const glowShader = /* glsl */ `
   }
 `
 
+// Recess shading. recess.js explains the idea and fills in these values.
+const RECESS_SAMPLES = 32
+const recessShader = /* glsl */ `
+  uniform bool recessOn;
+  uniform bool recessMarked;
+  uniform sampler2D recessDepth; // how far away everything on screen is
+  uniform vec4 recessLens;       // half the view's width and height at distance 1, then its near and far limits
+  uniform vec2 recessSize;       // the picture's size in pixels
+  uniform float recessRadius;
+  uniform float recessLimit;
+  varying vec3 vViewPosition;
+
+  // How deep this point lies in a recess. 0 = not at all.
+  float findRecess(vec3 smoothNormal) {
+    // On a rounded surface made of flat triangles the two directions differ, so trust neither alone.
+    vec3 flatNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    float pixels = max(recessRadius / (-vViewPosition.z * recessLens.y) * recessSize.y * 0.5, 2.0);
+    float reach = pixels / recessSize.y * 2.0 * recessLens.y * -vViewPosition.z;
+    float total = 0.0;
+    for (int i = 0; i < RECESS_SAMPLES; i++) {
+      // Points in a spiral, spread evenly over a circle.
+      float turn = float(i) * 2.399963;
+      float away = sqrt((float(i) + 0.5) / float(RECESS_SAMPLES));
+      ivec2 spot = ivec2(gl_FragCoord.xy + vec2(cos(turn), sin(turn)) * away * pixels);
+      if (any(lessThan(spot, ivec2(0))) || any(greaterThanEqual(spot, ivec2(recessSize)))) continue;
+      float depth = texelFetch(recessDepth, spot, 0).r;
+      if (depth >= 1.0) continue; // nothing there
+      float z = recessLens.z * recessLens.w / (recessLens.w - depth * (recessLens.w - recessLens.z));
+      vec2 across = ((vec2(spot) + 0.5) / recessSize * 2.0 - 1.0) * recessLens.xy;
+      vec3 arrow = vec3(across * z, -z) - vViewPosition;
+      float gap = length(arrow);
+      float rise = min(dot(arrow, smoothNormal), dot(arrow, flatNormal)) / max(gap, 0.00001);
+      // Something far in front, such as an arm before a chest, does not make a recess.
+      total += smoothstep(0.12, 0.6, rise) * (1.0 - smoothstep(1.0, 2.0, gap / reach));
+    }
+    return total / float(RECESS_SAMPLES);
+  }
+`
+
 // Runs once for every pixel: picks one of the five colours.
 const fragmentShader = /* glsl */ `
   uniform vec3 zoneColors[ZONE_COLOR_COUNT]; // five colours for each material
@@ -135,6 +176,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vFromCentre;
   uniform float roomSize;      // size of the pretend room that the metal reflects
   ${glowShader}
+  ${recessShader}
 
   void main() {
     // 1. Bounce your line of sight off the surface, like a mirror.
@@ -192,7 +234,14 @@ const fragmentShader = /* glsl */ `
       color = mix(color, outlineColor, outlined[kind * 5 + i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
     }
 
-    // 6. Add the coloured glow (OSL), if there is one.
+    // 6. Draw dark lines in the recesses.
+    if (recessOn) {
+      float recess = findRecess(normalize(mat3(viewMatrix) * vGlowNormal));
+      vec3 dark = recessMarked ? outlineColor : zoneColors[first] * 0.4; // the same as getRecessColor
+      color = mix(color, dark, smoothstep(recessLimit * 0.8, recessLimit * 1.2, recess));
+    }
+
+    // 7. Add the coloured glow (OSL), if there is one.
     color = addGlow(color);
 
     gl_FragColor = vec4(toView(color), 1.0);
@@ -204,7 +253,7 @@ export function createNmmMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader,
     // PI is not built in to this kind of shader, so define it here.
-    defines: { PI: Math.PI, ...metalDefines },
+    defines: { PI: Math.PI, RECESS_SAMPLES, ...metalDefines },
     fragmentShader,
     // Uniforms are values we can change while the app runs.
     // zoneControls.js fills in the colours and sizes.
@@ -228,6 +277,14 @@ export function createNmmMaterial() {
       glowShadowOn: { value: false },
       glowShadow: { value: Array(MAX_GLOWS).fill(null) },
       greyView: { value: false },
+      // recess.js fills these in.
+      recessOn: { value: false },
+      recessMarked: { value: false },
+      recessDepth: { value: null },
+      recessLens: { value: new THREE.Vector4(1, 1, 0.1, 100) },
+      recessSize: { value: new THREE.Vector2(1, 1) },
+      recessRadius: { value: 0 },
+      recessLimit: { value: 1 },
       roomSize: { value: 3 },
     },
   })

@@ -106,6 +106,18 @@
         <button id="reset-sizes" type="button">Reset zone sizes</button>
       </fieldset>
 
+      <fieldset id="recess-menu" data-tab="light">
+        <legend>Recess shading</legend>
+        <label><input id="recess-on" type="checkbox" /> Show dark lines in recesses</label>
+        <div id="recess-options" hidden>
+          <label for="recess-width">Line width <output id="recess-width-value"></output></label>
+          <input id="recess-width" type="range" min="40" max="250" step="10" value="100" />
+          <label for="recess-detail">Detail <output id="recess-detail-value"></output></label>
+          <input id="recess-detail" type="range" min="0" max="100" step="5" value="50" />
+          <p>Turn Detail down if you see too many lines, or up if some gaps are missed.</p>
+        </div>
+      </fieldset>
+
       <fieldset id="edge-menu" data-tab="light">
         <legend>Edge highlights</legend>
         <label><input id="edges-on" type="checkbox" /> Show edge highlights</label>

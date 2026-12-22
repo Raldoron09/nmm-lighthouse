@@ -1,4 +1,5 @@
 import { findHalfway } from './recipes.js'
+import { getRecessColor } from './recess.js'
 import { surfaceIds, surfaces } from './palettes.js'
 import { setupTracker } from './tracker.js'
 
@@ -193,7 +194,22 @@ const surfaceSteps = { metal: metalSteps, leather: leatherSteps, cloth: clothSte
 // Extra steps when the glow is switched on. Glow colours: 0 faint, 1 middle, 2 bright, 3 hot centre.
 // "layers" is how many glow zones to show.
 const finished = { shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4] }
-const finishedMetal = { paints: [], edges: true }
+const finishedMetal = { paints: [], recess: true, edges: true }
+
+// Extra step when recess shading is switched on.
+const recessStep = {
+  ...finishedMetal,
+  edges: false, // the bright edges come after the dark lines
+  title: 'Darken the recesses',
+  recessPaint: true,
+  outline: [], // the lines are marked in pink instead
+  tips: [
+    'Paint a thin dark line in every gap between plates, along joins, and around rivets.',
+    'Thin the paint so it flows, and use the tip of a fine brush. Let the groove guide it.',
+    'Turn the model to find the recesses on every side.',
+    'If a line gets too wide, tidy its sides with the colour next to it.',
+  ],
+}
 
 // Extra step when edge highlights are switched on.
 const edgeStep = {
@@ -242,7 +258,7 @@ const glowSteps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
+export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
@@ -289,16 +305,27 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     const label = (list, group) => list.map((step) => ({ ...step, group, key: `${group}: ${step.title}` }))
     return [
       ...paintSteps,
+      ...(recess.isOn() ? label([recessStep], 'Recesses') : []),
       ...(edges.isOn() ? label([edgeStep], 'Edges') : []),
       ...(glow.isOn() ? label(glowSteps, 'Glow') : []),
     ]
+  }
+
+  // One dark colour for each material.
+  function listRecessPaints() {
+    const materials = zoneControls.getMaterials(parts.usedMetals())
+    return materials.map(({ name, colors }) => ({
+      name: materials.length > 1 ? `${name} recess line` : 'Recess line',
+      color: getRecessColor(colors[0]),
+    }))
   }
 
   // The colours for a step: each paint, then the mixes for its blends.
   function listColors(step) {
     const metals = parts.usedMetals()
     const zonePaints = (number) => zoneControls.getPaints(number, metals, step.surface)
-    const wanted = [...step.paints.flatMap(zonePaints), ...(step.glowPaints ?? []).flatMap(glow.getPaints)]
+    const recessPaints = step.recessPaint ? listRecessPaints() : []
+    const wanted = [...recessPaints, ...step.paints.flatMap(zonePaints), ...(step.glowPaints ?? []).flatMap(glow.getPaints)]
     const colors = wanted.map(({ name, color }) => {
       const recipe = paints.getRecipe(color) // from the list of paints you own
       return { name, color, text: `${name} ${color}${recipe ? ` → ${recipe.text} (${recipe.quality})` : ''}` }
@@ -361,6 +388,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   // The look of the model at the end of the guide.
   function showFinished() {
     zoneControls.showStage(Object.fromEntries(surfaceIds.map((id) => [id, finished])))
+    recess.showStage(true)
     edges.showStage(true)
     glow.showStage({ layers: 4, blended: true })
   }
@@ -387,6 +415,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
         }),
       ),
     )
+    recess.showStage(Boolean(step.recess), Boolean(step.recessPaint && showOutline))
     edges.showStage(Boolean(step.edges))
     glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
@@ -394,6 +423,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   // Back to the normal look: five flat zones, or your own blends.
   function showNormal() {
     zoneControls.showStage(null)
+    recess.showStage(true)
     edges.showStage(true)
     glow.showStage(null)
   }
@@ -474,8 +504,8 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   })
   document.querySelector('#guide-close').addEventListener('click', close)
   outlineBox.addEventListener('change', update)
-  // Show the new paint colours if you change the edges or glow during the guide.
-  for (const menu of ['#edge-menu', '#glow-menu']) {
+  // Show the new paint colours if you change the recesses, edges or glow during the guide.
+  for (const menu of ['#recess-menu', '#edge-menu', '#glow-menu']) {
     document.querySelector(menu).addEventListener('change', update)
   }
 

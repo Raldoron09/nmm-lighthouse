@@ -15,6 +15,7 @@ import { setupParts } from './parts.js'
 import { createPicker } from './picker.js'
 import { setupPrintGuide } from './printGuide.js'
 import { setupProject } from './project.js'
+import { setupRecess } from './recess.js'
 import { setupSections } from './sections.js'
 import { setupAutosave } from './autosave.js'
 import { setupHistory } from './history.js'
@@ -57,6 +58,7 @@ function preparePaint(_renderer, _scene, _camera, _geometry, currentMaterial) {
 for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 
 let glow = null // the OSL tool, set up near the end of this file
+let recess = null // recess shading, also set up later
 let guide = null // the painting guide, also set up later
 
 let changing = false // true while a project loads, so we draw once instead of many times
@@ -64,6 +66,7 @@ let changing = false // true while a project loads, so we draw once instead of m
 function render() {
   if (changing) return
   glow?.update()
+  recess?.update()
   renderer.render(scene, camera)
 }
 
@@ -262,6 +265,7 @@ function savePng() {
   renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), PNG_LONG_SIDE / longSide))
   parts.hideHighlight()
   glow.update()
+  recess.update()
   glow.hideBeads()
   renderer.render(scene, camera)
   canvas.toBlob((blob) => {
@@ -295,6 +299,7 @@ function takePictures({ size, background }, work) {
   try {
     work(() => {
       glow.update()
+      recess.update()
       glow.hideBeads()
       renderer.render(scene, camera)
       return canvas
@@ -401,6 +406,7 @@ for (const shape of shapes.children) {
   edges.attach(shape, edgeGeometry)
 }
 edges.refresh()
+recess = setupRecess({ material, renderer, scene, camera, render })
 const pickTriangle = createPicker(renderer, scene, camera)
 glow = setupGlow({
   material,
@@ -439,7 +445,7 @@ const { zoneName } = zoneControls
 const paints = setupPaints({ getMaterials, zoneName, onChange: () => guide.refresh() })
 setupPaintSearch(paints)
 const greyView = setupGreyView({ material, getMaterials, zoneName, render })
-guide = setupPaintGuide(zoneControls, glow, edges, parts, paints)
+guide = setupPaintGuide(zoneControls, glow, edges, recess, parts, paints)
 
 function materialsChanged() {
   if (changing) return
@@ -451,7 +457,7 @@ document.querySelector('#palette-menu').addEventListener('change', materialsChan
 onPalettesChanged(materialsChanged)
 const paletteEditor = setupPaletteEditor({ zoneControls, parts })
 const { findLabel } = setupPaintRack({ paints, zoneName, showPalette: paletteEditor.show })
-const wetPalette = setupWetPalette({ paints, guide, glow, getMaterials, zoneName, findLabel })
+const wetPalette = setupWetPalette({ paints, guide, glow, recess, getMaterials, zoneName, findLabel })
 setupPrintGuide({
   guide,
   takePictures,
