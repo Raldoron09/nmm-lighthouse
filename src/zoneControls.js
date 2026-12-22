@@ -31,7 +31,7 @@ export function setupZoneControls(material, render) {
   })
 
   // Build one row for each zone: colour, name, size and slider.
-  const rows = zones.map((zone) => {
+  const rows = zones.map((zone, index) => {
     const label = document.createElement('label')
     const swatch = document.createElement('span')
     const output = document.createElement('output')
@@ -49,7 +49,19 @@ export function setupZoneControls(material, render) {
       label.append(slider)
     }
     document.querySelector('#zone-list').append(label)
-    return { zone, swatch, output, slider }
+
+    // A tick box that softens the edge between this zone and the one above it.
+    let blendBox = null
+    if (index > 0) {
+      const blendLabel = document.createElement('label')
+      blendBox = document.createElement('input')
+      blendBox.type = 'checkbox'
+      blendBox.addEventListener('change', updateSizes)
+      blendLabel.className = 'blend'
+      blendLabel.append(blendBox, `Blend with ${zones[index - 1].name.toLowerCase()}`)
+      document.querySelector('#zone-list').append(blendLabel)
+    }
+    return { zone, swatch, output, slider, blendBox }
   })
 
   function updateSizes() {
@@ -74,8 +86,11 @@ export function setupZoneControls(material, render) {
     // An edge can only blend to the middle of the thinner zone beside it.
     const sizes = [white, highlight, midtone, shadow].map((row) => row.slider.valueAsNumber)
     sizes.push(deepSize, bounceSize)
+    // The painting guide chooses its own blends. Otherwise your tick boxes decide.
+    const blended = (edge) =>
+      stage === allZones ? rows[edge + 1].blendBox.checked : stage.blend?.includes(edge)
     softness.value = [0, 1, 2, 3, 4].map((edge) =>
-      stage.blend?.includes(edge) ? Math.min(sizes[edge], sizes[edge + 1]) / 200 : 0,
+      blended(edge) ? Math.min(sizes[edge], sizes[edge + 1]) / 200 : 0,
     )
     render()
   }

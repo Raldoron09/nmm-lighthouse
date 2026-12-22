@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { analyseSurface } from './surface.js'
 
 const MAX_MEGABYTES = 100
 const MAX_TRIANGLES = 2_000_000
-const SHARP_EDGE_ANGLE = 30 // corners sharper than this many degrees stay sharp
 const MODEL_RADIUS = 1.4 // every model is scaled to this size
 
 // The file name can lie, so also check that the contents look like an STL.
@@ -63,6 +62,8 @@ export async function readStlFile(file) {
   const scale = MODEL_RADIUS / radius
   geometry.scale(scale, scale, scale)
 
-  // Smooth the curves but keep hard edges.
-  return { geometry: toCreasedNormals(geometry, THREE.MathUtils.degToRad(SHARP_EDGE_ANGLE)), triangles }
+  // Smooth the curves, keep hard edges and flat areas, and find the edges to highlight.
+  const { normals, edges } = analyseSurface(position.array)
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  return { geometry, edges, triangles }
 }

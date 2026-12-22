@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { EXTRAS_LAYER } from './edges.js'
+import { createGlowShadow } from './glowShadow.js'
 import { glowPalettes } from './palettes.js'
 
 // OSL means "object source lighting": coloured light from something on the model,
@@ -6,7 +8,7 @@ import { glowPalettes } from './palettes.js'
 const GLOW_ZONES = ['Faint glow', 'Middle glow', 'Bright glow', 'Hot centre'] // outside to inside
 const NO_LIMIT = { layers: 4, blended: false }
 
-export function setupGlow({ material, scene, camera, canvas, getMeshes, onPlacing, render }) {
+export function setupGlow({ material, renderer, scene, camera, canvas, getMeshes, onPlacing, render }) {
   const { glowColors, glowPosition, glowReach, glowLayers, glowSoftness } = material.uniforms
   const menu = document.querySelector('#glow-menu')
   const onBox = document.querySelector('#glow-on')
@@ -16,6 +18,9 @@ export function setupGlow({ material, scene, camera, canvas, getMeshes, onPlacin
   const height = document.querySelector('#glow-height')
   const placeButton = document.querySelector('#place-glow')
   const message = document.querySelector('#glow-message')
+  const shadowBox = document.querySelector('#glow-shadows')
+  const shadow = createGlowShadow(renderer, scene)
+  material.uniforms.glowShadow.value = shadow.texture
 
   let source = null // which shape the glow sits on, and where on that shape
   let placing = false
@@ -24,6 +29,7 @@ export function setupGlow({ material, scene, camera, canvas, getMeshes, onPlacin
   // A small bead shows where the light comes from. It is left out of saved pictures.
   const bead = new THREE.Mesh(new THREE.SphereGeometry(0.045, 24, 16), new THREE.MeshBasicMaterial())
   bead.visible = false
+  bead.layers.set(EXTRAS_LAYER)
   scene.add(bead)
 
   const raycaster = new THREE.Raycaster()
@@ -59,10 +65,12 @@ export function setupGlow({ material, scene, camera, canvas, getMeshes, onPlacin
     glowSoftness.value = stage.blended ? 0.08 : 0
     bead.visible = visible
     if (!visible) return
-    source.mesh.updateMatrixWorld()
+    scene.updateMatrixWorld()
     glowPosition.value.copy(source.normal).multiplyScalar(height.valueAsNumber / 100).add(source.point)
     source.mesh.localToWorld(glowPosition.value)
     bead.position.copy(glowPosition.value)
+    material.uniforms.glowShadowOn.value = shadowBox.checked
+    if (shadowBox.checked) shadow.update(glowPosition.value, getMeshes())
   }
 
   function refresh() {
@@ -112,6 +120,7 @@ export function setupGlow({ material, scene, camera, canvas, getMeshes, onPlacin
     refresh()
   })
   colorMenu.addEventListener('change', refresh)
+  shadowBox.addEventListener('change', refresh)
   reach.addEventListener('input', refresh)
   height.addEventListener('input', refresh)
   placeButton.addEventListener('click', () => setPlacing(!placing))

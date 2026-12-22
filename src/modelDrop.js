@@ -22,8 +22,8 @@ export function setupModelDrop(stage, showModel, showExamples) {
     say(`Loading ${files[0].name}…`)
     await new Promise((resolve) => setTimeout(resolve, 50)) // let the message appear first
     try {
-      const { geometry, triangles } = await readStlFile(files[0])
-      showModel(geometry)
+      const { geometry, edges, triangles } = await readStlFile(files[0])
+      showModel(geometry, edges)
       backButton.hidden = false
       say(`${files[0].name}: ${triangles.toLocaleString()} triangles`)
     } catch (error) {

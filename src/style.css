@@ -224,6 +224,7 @@ button:disabled {
   gap: 6px 16px;
 }
 
+#edge-options,
 #glow-options {
   display: grid;
   gap: 8px;
@@ -233,7 +234,8 @@ button:disabled {
   display: none;
 }
 
-#panel #glow-options > label {
+#panel #edge-options > label,
+#panel #glow-options > label:not(.tick) {
   justify-content: space-between;
 }
 
@@ -260,8 +262,14 @@ button:disabled {
   margin-left: auto; /* push the number to the right */
 }
 
-#panel #zone-list input {
+#panel #zone-list input[type='range'] {
   margin: 0 0 4px;
+}
+
+#panel #zone-list .blend {
+  margin-bottom: 8px;
+  color: #b4bac3;
+  font-size: 13px;
 }
 
 .swatch {

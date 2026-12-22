@@ -80,7 +80,20 @@ const metalSteps = [
 
 // Extra steps when the glow is switched on. Glow colours: 0 faint, 1 middle, 2 bright, 3 hot centre.
 // "layers" is how many glow zones to show.
-const finishedMetal = { paints: [], shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4] }
+const finishedMetal = { paints: [], shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4], edges: true }
+
+// Extra step when edge highlights are switched on.
+const edgeStep = {
+  ...finishedMetal,
+  title: 'Paint the edge highlights',
+  paints: [2, 3, 4],
+  tips: [
+    'Use the side of the brush, not the tip, and pull it lightly along each sharp edge.',
+    'Use the brightest colour only on edges that face the light, and the midtone on edges in shadow.',
+    'Keep the lines as thin as you can. If one is too thick, tidy it with the colour next to it.',
+  ],
+}
+
 const glowSteps = [
   {
     ...finishedMetal,
@@ -116,7 +129,7 @@ const glowSteps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls, glow) {
+export function setupPaintGuide(zoneControls, glow, edges) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
@@ -127,7 +140,7 @@ export function setupPaintGuide(zoneControls, glow) {
   let steps = metalSteps
 
   function showStep() {
-    steps = glow.isOn() ? [...metalSteps, ...glowSteps] : metalSteps
+    steps = [...metalSteps, ...(edges.isOn() ? [edgeStep] : []), ...(glow.isOn() ? glowSteps : [])]
     current = Math.min(current, steps.length - 1)
     const step = steps[current]
     document.querySelector('#guide-title').textContent =
@@ -158,6 +171,7 @@ export function setupPaintGuide(zoneControls, glow) {
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
     outlineBox.disabled = !step.outline
     zoneControls.showStage({ ...step, outline: outlineBox.checked ? step.outline : [] })
+    edges.showStage(Boolean(step.edges))
     glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
 
@@ -166,6 +180,7 @@ export function setupPaintGuide(zoneControls, glow) {
     document.body.classList.remove('guide-open')
     openButton.disabled = false
     zoneControls.showStage(null) // back to the normal five flat zones
+    edges.showStage(true)
     glow.showStage(null)
     openButton.focus()
   }
@@ -193,7 +208,7 @@ export function setupPaintGuide(zoneControls, glow) {
   document.querySelector('#guide-close').addEventListener('click', close)
   outlineBox.addEventListener('change', showStep)
   // Show the new paint colours if you change palette or glow during the guide.
-  for (const menu of ['#palette-menu', '#glow-menu']) {
+  for (const menu of ['#palette-menu', '#edge-menu', '#glow-menu']) {
     document.querySelector(menu).addEventListener('change', () => {
       if (!guide.hidden) showStep()
     })

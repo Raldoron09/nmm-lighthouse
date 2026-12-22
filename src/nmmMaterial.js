@@ -23,6 +23,62 @@ const vertexShader = /* glsl */ `
   }
 `
 
+// Glow (OSL). The edge highlights use this too.
+export const glowShader = /* glsl */ `
+  uniform vec3 glowColors[4];  // faint, middle, bright, hot centre
+  uniform vec3 glowPosition;
+  uniform float glowReach;
+  uniform float glowSoftness;
+  uniform int glowLayers;      // how many glow zones to show, 0 = no glow
+  uniform bool glowShadowOn;
+  uniform samplerCube glowShadow; // distance from the glow to the nearest surface, all around it
+  varying vec3 vGlowNormal;
+  varying vec3 vGlowPosition;
+
+  // 0 before the limit, 1 after it. A crisp edge still blends about one pixel,
+  // to avoid jagged lines.
+  float past(float limit, float value, float blend) {
+    return smoothstep(limit - blend, limit + blend, value);
+  }
+
+  // 1 = the glow can reach this point, 0 = something is in the way.
+  float glowVisible(vec3 normal) {
+    if (!glowShadowOn) return 1.0;
+    // Start slightly above the surface, so it does not shade itself.
+    vec3 ray = vGlowPosition + normal * 0.015 - glowPosition;
+    float distanceHere = length(ray);
+    vec3 sideways = normalize(cross(ray, abs(ray.y) < 0.9 * distanceHere ? vec3(0, 1, 0) : vec3(1, 0, 0)));
+    vec3 upwards = cross(sideways, ray / distanceHere);
+    float clear = 0.0;
+    // Look in 9 nearly identical directions, for a smoother shadow edge.
+    for (int x = -1; x <= 1; x++) {
+      for (int y = -1; y <= 1; y++) {
+        vec3 nudge = (sideways * float(x) + upwards * float(y)) * distanceHere * 0.0015;
+        float nearest = textureCube(glowShadow, ray + nudge).r;
+        clear += nearest == 0.0 || distanceHere < nearest + 0.012 ? 1.0 : 0.0;
+      }
+    }
+    return clear / 9.0;
+  }
+
+  // The glow is strongest on surfaces that are close to the source and face it.
+  vec3 addGlow(vec3 metal) {
+    if (glowLayers == 0) return metal;
+    vec3 normal = normalize(vGlowNormal);
+    vec3 toGlow = glowPosition - vGlowPosition;
+    float closeness = max(1.0 - length(toGlow) / glowReach, 0.0);
+    float towards = max((dot(normal, normalize(toGlow)) + 0.35) / 1.35, 0.0);
+    float glow = closeness * towards;
+    float blend = max(fwidth(glow) * 0.7, max(glowSoftness, 0.0001));
+    // The outer zones are see-through, like a glaze, so the metal still shows underneath.
+    vec3 color = mix(metal, glowColors[0], 0.55 * past(0.12, glow, blend));
+    if (glowLayers > 1) color = mix(color, glowColors[1], 0.8 * past(0.3, glow, blend));
+    if (glowLayers > 2) color = mix(color, glowColors[2], past(0.5, glow, blend));
+    if (glowLayers > 3) color = mix(color, glowColors[3], past(0.7, glow, blend));
+    return mix(metal, color, glowVisible(normal));
+  }
+`
+
 // Runs once for every pixel: picks one of the five colours.
 const fragmentShader = /* glsl */ `
   uniform vec3 zoneColors[5];
@@ -33,24 +89,11 @@ const fragmentShader = /* glsl */ `
   uniform float softness[5];   // how far each edge is blended, 0 = a crisp edge
   uniform float outlined[5];   // 1 = draw a line along this edge
   uniform vec3 outlineColor;
-  uniform vec3 glowColors[4];  // faint, middle, bright, hot centre
-  uniform vec3 glowPosition;
-  uniform float glowReach;
-  uniform float glowSoftness;
-  uniform int glowLayers;      // how many glow zones to show, 0 = no glow
-  uniform float roomSize;      // size of the pretend room that the metal reflects
-
   varying vec3 vNormal;
   varying vec3 vPosition;
   varying vec3 vFromCentre;
-  varying vec3 vGlowNormal;
-  varying vec3 vGlowPosition;
-
-  // 0 before the limit, 1 after it. A crisp edge still blends about one pixel,
-  // to avoid jagged lines.
-  float past(float limit, float value, float blend) {
-    return smoothstep(limit - blend, limit + blend, value);
-  }
+  uniform float roomSize;      // size of the pretend room that the metal reflects
+  ${glowShader}
 
   void main() {
     // 1. Bounce your line of sight off the surface, like a mirror.
@@ -88,17 +131,8 @@ const fragmentShader = /* glsl */ `
       color = mix(color, outlineColor, outlined[i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
     }
 
-    // 6. Glow (OSL). It is strongest on surfaces that are close to the source and face it.
-    vec3 toGlow = glowPosition - vGlowPosition;
-    float closeness = max(1.0 - length(toGlow) / glowReach, 0.0);
-    float towards = max((dot(normalize(vGlowNormal), normalize(toGlow)) + 0.35) / 1.35, 0.0);
-    float glow = closeness * towards;
-    float glowBlend = max(fwidth(glow) * 0.7, max(glowSoftness, 0.0001));
-    // The outer zones are see-through, like a glaze, so the metal still shows underneath.
-    if (glowLayers > 0) color = mix(color, glowColors[0], 0.55 * past(0.12, glow, glowBlend));
-    if (glowLayers > 1) color = mix(color, glowColors[1], 0.8 * past(0.3, glow, glowBlend));
-    if (glowLayers > 2) color = mix(color, glowColors[2], past(0.5, glow, glowBlend));
-    if (glowLayers > 3) color = mix(color, glowColors[3], past(0.7, glow, glowBlend));
+    // 6. Add the coloured glow (OSL), if there is one.
+    color = addGlow(color);
 
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
@@ -129,6 +163,8 @@ export function createNmmMaterial() {
       glowReach: { value: 1 },
       glowSoftness: { value: 0 },
       glowLayers: { value: 0 },
+      glowShadowOn: { value: false },
+      glowShadow: { value: null },
       roomSize: { value: 3 },
     },
   })

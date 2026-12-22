@@ -44,6 +44,15 @@
       </fieldset>
       <button id="reset-sizes" type="button">Reset zone sizes</button>
 
+      <fieldset id="edge-menu">
+        <legend>Edge highlights</legend>
+        <label><input id="edges-on" type="checkbox" /> Show edge highlights</label>
+        <div id="edge-options" hidden>
+          <label for="edge-width">Line width <output id="edge-width-value"></output></label>
+          <input id="edge-width" type="range" min="40" max="250" step="10" value="100" />
+        </div>
+      </fieldset>
+
       <fieldset id="glow-menu">
         <legend>Glow (OSL)</legend>
         <label><input id="glow-on" type="checkbox" /> Show glow</label>
@@ -55,6 +64,7 @@
           <input id="glow-reach" type="range" min="20" max="300" value="130" />
           <label for="glow-height">Height above surface <output id="glow-height-value"></output></label>
           <input id="glow-height" type="range" min="5" max="100" value="25" />
+          <label class="tick"><input id="glow-shadows" type="checkbox" checked /> Cast shadows</label>
           <ul id="glow-key"></ul>
         </div>
       </fieldset>

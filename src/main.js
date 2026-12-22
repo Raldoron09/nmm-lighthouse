@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { EXTRAS_LAYER, setupEdges } from './edges.js'
 import { setupGlow } from './glow.js'
 import { setupModelDrop } from './modelDrop.js'
 import { createNmmMaterial } from './nmmMaterial.js'
 import { setupPaintGuide } from './paintGuide.js'
 import { createShapes } from './shapes.js'
+import { analyseSurface } from './surface.js'
 import { setupZoneControls } from './zoneControls.js'
 import './style.css'
 
@@ -16,6 +18,7 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color('#24272c')
 
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
+camera.layers.enable(EXTRAS_LAYER) // edge highlights and the glow bead
 
 // Our own shader works out the light, so the scene needs no Three.js lights.
 const material = createNmmMaterial()
@@ -27,11 +30,12 @@ let lightLock = null // while the light is locked: your viewpoint at that moment
 let viewSize = { width: 9, height: 3.5 } // space needed by whatever is on screen
 
 // Three.js runs this just before it draws each shape.
-function preparePaint() {
+function preparePaint(_renderer, _scene, _camera, _geometry, currentMaterial) {
+  const shape = this.userData.owner ?? this // edge highlights follow the shape they sit on
   const { eyePosition, paintMatrix } = material.uniforms
   eyePosition.value.copy(lightLock ?? camera.position)
-  paintMatrix.value.copy(lightLock ? this.userData.lockedMatrix : this.matrixWorld)
-  material.uniformsNeedUpdate = true // all shapes share one material, so send the new values
+  paintMatrix.value.copy(lightLock ? shape.userData.lockedMatrix : shape.matrixWorld)
+  currentMaterial.uniformsNeedUpdate = true // all shapes share one material, so send the new values
 }
 for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 
@@ -218,17 +222,19 @@ function showOnly(showingModel) {
 
 function removeModel() {
   if (!model) return
+  edges.detach(model)
   scene.remove(model)
   model.geometry.dispose() // free the graphics memory
   model = null
 }
 
-function showModel(geometry) {
+function showModel(geometry, edgeGeometry) {
   removeModel()
   model = new THREE.Mesh(geometry, material)
   model.name = 'model'
   model.onBeforeRender = preparePaint
   scene.add(model)
+  edges.attach(model, edgeGeometry)
   showOnly(true)
 }
 
@@ -270,8 +276,15 @@ resize()
 updateLight()
 updateSelection()
 const zoneControls = setupZoneControls(material, render)
+const edges = setupEdges({ material, preparePaint, render })
+for (const shape of shapes.children) {
+  const points = (shape.geometry.index ? shape.geometry.toNonIndexed() : shape.geometry).attributes.position.array
+  edges.attach(shape, analyseSurface(points).edges)
+}
+edges.refresh()
 glow = setupGlow({
   material,
+  renderer,
   scene,
   camera,
   canvas,
@@ -279,6 +292,6 @@ glow = setupGlow({
   onPlacing: (placing) => (controls.enabled = !placing && !viewLocked),
   render,
 })
-setupPaintGuide(zoneControls, glow)
+setupPaintGuide(zoneControls, glow, edges)
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size
