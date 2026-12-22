@@ -53,7 +53,8 @@ No models are included. To make a few original ones to practise on, run `npm run
 
 ## If something goes wrong
 
-- **"Port 5173 is already in use":** the app is already running. Open http://127.0.0.1:5173.
+- **"Port 5173 is already in use":** the app may already be running. Open http://127.0.0.1:5173. If that shows
+  something else, close the other program or restart your computer.
 - **PowerShell blocks npm:** type `npm.cmd` instead of `npm`.
 - **Nothing shows in 3D:** use an up-to-date browser with hardware acceleration switched on.
 
