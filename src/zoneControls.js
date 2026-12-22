@@ -13,8 +13,22 @@ const zones = [
 ]
 
 export function setupZoneControls(material, render) {
-  const { zoneColors, zoneLimits, bounceStart } = material.uniforms
+  const { zoneColors, zoneLimits, bounceStart, softness, outlined } = material.uniforms
+  const allZones = { shows: [0, 1, 2, 3, 4] }
+  let stage = allZones // which step of the painting guide to show
   const paletteMenu = document.querySelector('#palette-menu')
+
+  // Build one choice for each palette. The first one is chosen at the start.
+  palettes.forEach((palette, index) => {
+    const label = document.createElement('label')
+    const choice = document.createElement('input')
+    choice.type = 'radio'
+    choice.name = 'palette'
+    choice.value = index
+    choice.checked = index === 0
+    label.append(choice, palette.name)
+    paletteMenu.append(label)
+  })
 
   // Build one row for each zone: colour, name, size and slider.
   const rows = zones.map((zone) => {
@@ -56,12 +70,21 @@ export function setupZoneControls(material, render) {
       const size = row === deep ? deepSize : row.slider.value
       row.output.value = `${size}%`
     }
+
+    // An edge can only blend to the middle of the thinner zone beside it.
+    const sizes = [white, highlight, midtone, shadow].map((row) => row.slider.valueAsNumber)
+    sizes.push(deepSize, bounceSize)
+    softness.value = [0, 1, 2, 3, 4].map((edge) =>
+      stage.blend?.includes(edge) ? Math.min(sizes[edge], sizes[edge + 1]) / 200 : 0,
+    )
     render()
   }
 
+  const currentColors = () => palettes[paletteMenu.querySelector('input:checked').value].colors
+
   function updatePalette() {
-    const colors = palettes[paletteMenu.querySelector('input:checked').value]
-    zoneColors.value.forEach((color, index) => color.set(colors[index]))
+    const colors = currentColors()
+    zoneColors.value.forEach((color, index) => color.set(colors[stage.shows[index]]))
     for (const row of rows) row.swatch.style.backgroundColor = colors[row.zone.color]
     render()
   }
@@ -75,4 +98,18 @@ export function setupZoneControls(material, render) {
   document.querySelector('#reset-sizes').addEventListener('click', resetSizes)
   updateSizes()
   updatePalette()
+
+  // Used by the painting guide.
+  return {
+    getPaint: (number) => ({
+      name: zones.find((zone) => zone.color === number).name,
+      color: currentColors()[number],
+    }),
+    showStage(newStage) {
+      stage = newStage ?? allZones
+      outlined.value = [0, 1, 2, 3, 4].map((edge) => (stage.outline?.includes(edge) ? 1 : 0))
+      updateSizes()
+      updatePalette()
+    },
+  }
 }

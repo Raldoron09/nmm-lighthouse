@@ -37,8 +37,6 @@
 
       <fieldset id="palette-menu">
         <legend>Palette</legend>
-        <label><input type="radio" name="palette" value="steel" checked /> Steel</label>
-        <label><input type="radio" name="palette" value="gold" /> Gold</label>
       </fieldset>
 
       <fieldset id="zone-list">
@@ -47,13 +45,30 @@
       <button id="reset-sizes" type="button">Reset zone sizes</button>
     </section>
 
-    <main id="stage">
-      <canvas id="view" aria-label="3D view with NMM paint zones"></canvas>
-      <div id="toolbar">
-        <span id="save-message" role="status"></span>
-        <button id="lock-view" type="button">Lock view</button>
-        <button id="save-png" type="button">Save PNG</button>
+    <main>
+      <div id="stage">
+        <canvas id="view" aria-label="3D view with NMM paint zones"></canvas>
+        <div id="toolbar">
+          <span id="save-message" role="status"></span>
+          <button id="open-guide" type="button">Painting guide</button>
+          <button id="lock-view" type="button">Lock view</button>
+          <button id="save-png" type="button">Save PNG</button>
+        </div>
       </div>
+
+      <section id="guide" aria-label="Painting guide" hidden>
+        <div aria-live="polite">
+          <h2 id="guide-title"></h2>
+          <ul id="guide-paints"></ul>
+          <ul id="guide-tips"></ul>
+        </div>
+        <div id="guide-buttons">
+          <label><input id="guide-outline" type="checkbox" checked /> Show outline</label>
+          <button id="guide-close" type="button">Close guide</button>
+          <button id="guide-back" type="button">Back</button>
+          <button id="guide-next" type="button">Next</button>
+        </div>
+      </section>
     </main>
 
     <script type="module" src="/src/main.js"></script>

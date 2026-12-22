@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { setupModelDrop } from './modelDrop.js'
 import { createNmmMaterial } from './nmmMaterial.js'
+import { setupPaintGuide } from './paintGuide.js'
 import { createShapes } from './shapes.js'
 import { setupZoneControls } from './zoneControls.js'
 import './style.css'
@@ -230,6 +231,7 @@ shapeMenu.addEventListener('change', updateSelection)
 resize()
 updateLight()
 updateSelection()
-setupZoneControls(material, render)
+const zoneControls = setupZoneControls(material, render)
+setupPaintGuide(zoneControls)
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size

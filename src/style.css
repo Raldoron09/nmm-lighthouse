@@ -15,11 +15,75 @@ body {
   display: flex;
 }
 
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 #stage {
   position: relative;
   flex: 1;
-  min-width: 0;
   min-height: 0;
+}
+
+/* The painting guide sits below the 3D view, so it never covers the model. */
+#guide {
+  box-sizing: border-box;
+  height: 236px; /* fixed, so the model does not jump between steps */
+  padding: 16px 24px;
+  overflow-y: auto;
+  border-top: 1px solid #555b65;
+  background: #17191d;
+  color: #e8eaed;
+  color-scheme: dark;
+  font: 15px/1.5 system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#guide h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+#guide ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+#guide #guide-paints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+#guide-paints li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#guide-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#guide-buttons label {
+  margin-right: auto; /* push the buttons to the right */
+}
+
+#guide-buttons input {
+  accent-color: #e0b050;
 }
 
 #view {
@@ -142,7 +206,9 @@ button:disabled {
 }
 
 #panel #palette-menu {
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
 }
 
 #panel #zone-list label {
@@ -174,5 +240,9 @@ button:disabled {
   #panel {
     width: 100%;
     max-height: 50%;
+  }
+
+  .guide-open #panel {
+    max-height: 25%;
   }
 }
