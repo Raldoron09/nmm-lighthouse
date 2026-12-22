@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "make-models": "node tools/make-models.js"
+    "make-models": "node tools/make-models.js",
+    "make-gear": "node tools/make-gear.js"
   },
   "devDependencies": {
     "vite": "8.4.5"
