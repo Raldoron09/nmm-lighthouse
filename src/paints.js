@@ -1,10 +1,9 @@
-import { getDifference } from './colorMath.js'
+import { isSolidPaint } from './paintKinds.js'
+import { findRecipe } from './recipes.js'
 import { readStored, store } from './storage.js'
 
 const STORAGE_KEY = 'nmm-own-paints'
 const MAX_PAINTS = 1000
-const CLOSE = 0.04 // hard to tell apart at a glance
-const SIMILAR = 0.08
 
 // Reads a line such as "My red #a01c1c".
 function readLine(line) {
@@ -12,7 +11,7 @@ function readLine(line) {
   return found && { name: found[1], color: found[2].toLowerCase() }
 }
 
-// Keeps a list of the paints you own and finds the closest one to a colour.
+// Keeps a list of the paints you own and finds the best one, or a mix, for a colour.
 export function setupPaints({ getMaterials, zoneName, onChange }) {
   const nameBox = document.querySelector('#paint-name')
   const colorBox = document.querySelector('#paint-color')
@@ -30,11 +29,11 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     message.classList.toggle('error', isError)
   }
 
-  let closest = new Map() // answers we already worked out, until your list changes
+  let recipes = new Map() // answers we already worked out, until your list changes
   const listeners = []
 
   function keep(text, isError) {
-    closest = new Map()
+    recipes = new Map()
     for (const listener of listeners) listener()
     if (store(STORAGE_KEY, toLines())) say(text, isError)
     else say('You can use these paints now, but the browser did not let me remember them.', true)
@@ -42,20 +41,12 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     onChange()
   }
 
-  function findClosest(color) {
-    if (!closest.has(color)) closest.set(color, search(color))
-    return closest.get(color)
-  }
+  const getSolid = () => paints.filter(({ name }) => isSolidPaint(name))
 
-  function search(color) {
-    let best = null
-    for (const paint of paints) {
-      const difference = getDifference(color, paint.color)
-      if (!best || difference < best.difference) best = { ...paint, difference }
-    }
-    if (!best) return null
-    const { difference } = best
-    return { ...best, quality: difference < CLOSE ? 'close' : difference < SIMILAR ? 'similar' : 'not a good match' }
+  // One of your paints, or a mix of them. Returns null if you have none that suit.
+  function getRecipe(color) {
+    if (!recipes.has(color)) recipes.set(color, findRecipe(color, getSolid()))
+    return recipes.get(color)
   }
 
   function makeSwatch(color) {
@@ -65,20 +56,27 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     return swatch
   }
 
-  // For each material on screen: the zone colour, your closest paint, and how good the match is.
+  // For each material on screen: the zone colour, your best paint or mix, and how good the match is.
   function refresh() {
     matches.replaceChildren()
     if (paints.length === 0) return
+    const skipped = paints.length - getSolid().length
+    if (skipped > 0) {
+      const note = document.createElement('p')
+      note.textContent = `Not used here: ${skipped} metallic, see-through or special ${skipped === 1 ? 'paint' : 'paints'}. NMM needs flat, solid colours.`
+      matches.append(note)
+    }
+    if (getSolid().length === 0) return
     for (const { name, surface, colors } of getMaterials()) {
       const heading = document.createElement('h3')
       heading.textContent = name
       matches.append(heading)
       for (const number of [4, 3, 2, 1, 0]) {
-        const paint = findClosest(colors[number])
+        const recipe = getRecipe(colors[number])
         const row = document.createElement('div')
         const text = document.createElement('span')
-        text.textContent = `${zoneName(number, surface)}: ${paint.name} (${paint.quality})`
-        row.append(makeSwatch(colors[number]), makeSwatch(paint.color), text)
+        text.textContent = `${zoneName(number, surface)}: ${recipe.text} (${recipe.quality})`
+        row.append(makeSwatch(colors[number]), makeSwatch(recipe.color), text)
         matches.append(row)
       }
     }
@@ -127,7 +125,8 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
   listBox.value = toLines().join('\n')
   return {
     refresh,
-    findClosest,
+    getRecipe,
+    hasPaints: () => getSolid().length > 0,
     // Used by the paint search.
     has: (name) => findSame(name) >= 0,
     add,

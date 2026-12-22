@@ -671,3 +671,122 @@ button:disabled {
     max-height: 25%;
   }
 }
+
+/* The printed guide. It is only on the page while you print. */
+#print-sheet {
+  display: none;
+}
+
+@page {
+  margin: 8mm;
+}
+
+@media print {
+  html:has(.printing),
+  .printing {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  .printing > :not(#print-sheet) {
+    display: none !important;
+  }
+
+  .printing #print-sheet {
+    display: block;
+    padding-right: 0.5mm; /* or the last border gets cut off */
+    color: #000;
+    font: 7.5pt/1.25 system-ui, sans-serif;
+    -webkit-print-color-adjust: exact; /* keep the colour squares */
+    print-color-adjust: exact;
+  }
+
+  #print-sheet header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6mm;
+    margin-bottom: 2mm;
+  }
+
+  #print-sheet header img {
+    max-width: 70mm;
+    max-height: 25mm;
+  }
+
+  #print-sheet h1 {
+    margin: 0 0 1mm;
+    font-size: 14pt;
+    overflow-wrap: anywhere;
+  }
+
+  #print-sheet p {
+    margin: 0 0 1mm;
+  }
+
+  #print-sheet main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2mm;
+  }
+
+  .print-step {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 1mm 2mm;
+    padding: 2mm;
+    border: 0.3mm solid #999;
+    border-radius: 1mm;
+    break-inside: avoid; /* never split a step over two pages */
+  }
+
+  .print-step h2 {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 9pt;
+  }
+
+  .print-step img {
+    max-width: 34mm;
+    max-height: 38mm;
+  }
+
+  .wide .print-step {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .wide .print-step img {
+    max-width: 100%;
+    max-height: 18mm;
+  }
+
+  .print-step ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+
+  .print-colors li {
+    display: flex;
+    gap: 1.5mm;
+    margin-bottom: 0.6mm;
+  }
+
+  .print-colors .swatch {
+    flex: none;
+    width: 4mm;
+    height: 3mm;
+    border: 0.2mm solid #555;
+    border-radius: 0.5mm;
+  }
+
+  .print-step .print-tips {
+    padding-left: 3mm;
+    list-style: disc;
+  }
+}

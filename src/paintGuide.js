@@ -1,3 +1,4 @@
+import { findHalfway } from './recipes.js'
 import { surfaceIds, surfaces } from './palettes.js'
 import { setupTracker } from './tracker.js'
 
@@ -7,6 +8,7 @@ import { setupTracker } from './tracker.js'
 // "outline": edges to mark. 0 white/highlight, 1 highlight/midtone,
 //            2 midtone/shadow, 3 shadow/deep shadow, 4 deep shadow/bounce light.
 // "blend": edges to soften, using the same numbers.
+// "mixes": pairs of colours to mix for the blends.
 const metalSteps = [
   {
     title: 'Base coat: midtone',
@@ -62,8 +64,9 @@ const metalSteps = [
     paints: [2, 1, 0],
     shows: [0, 1, 2, 3, 4],
     blend: [2, 3, 4],
+    mixes: [[0, 1], [1, 2]],
     tips: [
-      'Mix the two neighbouring colours half and half, then paint a thin line along the edge where they meet.',
+      'Mix the two neighbouring colours, then paint a thin line along the edge where they meet.',
       'Thin the paint until it is see-through, then brush over the edge in light layers. Let each layer dry.',
       'End each brush stroke in the zone that matches your paint, because most of the colour settles there.',
     ],
@@ -73,6 +76,7 @@ const metalSteps = [
     paints: [2, 3, 4],
     shows: [0, 1, 2, 3, 4],
     blend: [0, 1, 2, 3, 4],
+    mixes: [[2, 3], [3, 4]],
     tips: [
       'Blend midtone into highlight, then highlight into the white spot, in the same way.',
       'Keep these blends short. Strong contrast is what makes paint look like metal.',
@@ -108,6 +112,7 @@ const leatherSteps = [
     paints: [2, 3, 4],
     shows: [0, 1, 2, 3, 4],
     blend: [0, 1, 2, 3],
+    mixes: [[0, 1], [1, 2], [2, 3], [3, 4]],
     tips: ['Soften each edge with thin layers of the two colours beside it.', 'Add a little of the sheen colour in the lightest area. Do not go up to pure white.', 'For worn leather, dab small scratches of highlight colour along the edges and folds.'],
   },
 ]
@@ -138,6 +143,7 @@ const clothSteps = [
     paints: [2, 3, 4],
     shows: [0, 1, 2, 3, 4],
     blend: [0, 1, 2, 3],
+    mixes: [[0, 1], [1, 2], [2, 3], [3, 4]],
     tips: ['Use long, soft blends. Cloth has no sharp reflections.', 'Use the lightest colour only on the highest folds. Do not add white spots.'],
   },
 ]
@@ -169,6 +175,7 @@ const gemSteps = [
     paints: [0, 1, 2, 3],
     shows: [0, 1, 2, 3, 3],
     blend: [1, 2, 3],
+    mixes: [[0, 1], [1, 2], [2, 3]],
     tips: ['Smooth the change from dark to bright with thin glazes.'],
   },
   {
@@ -286,6 +293,29 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     ]
   }
 
+  // The colours for a step: each paint, then the mixes for its blends.
+  function listColors(step) {
+    const metals = parts.usedMetals()
+    const zonePaints = (number) => zoneControls.getPaints(number, metals, step.surface)
+    const wanted = [...step.paints.flatMap(zonePaints), ...(step.glowPaints ?? []).flatMap(glow.getPaints)]
+    const colors = wanted.map(({ name, color }) => {
+      const recipe = paints.getRecipe(color) // from the list of paints you own
+      return { name, color, text: `${name} ${color}${recipe ? ` → ${recipe.text} (${recipe.quality})` : ''}` }
+    })
+    for (const [darker, lighter] of step.mixes ?? []) {
+      // Use the colours your own paints really give, if you have any.
+      const [from, to] = [darker, lighter].map((number) =>
+        zonePaints(number).map(({ name, color }) => ({ name: name.toLowerCase(), color: paints.getRecipe(color)?.color ?? color })),
+      )
+      from.forEach((first, i) => {
+        if (first.color === to[i].color) return // the same paint, so there is nothing to mix
+        const { text, color } = findHalfway(first, to[i])
+        colors.push({ color, text: `Blend mix: ${text}` })
+      })
+    }
+    return colors
+  }
+
   // Redraws the tracker, and the guide too if it is open.
   function update() {
     steps = listSteps()
@@ -294,7 +324,6 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   }
 
   function showStep() {
-    const metals = parts.usedMetals()
     const current = getCurrent()
     const step = steps[current]
     currentKey = step.key
@@ -302,16 +331,12 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
       `Step ${current + 1} of ${steps.length}: ${step.title}`
 
     document.querySelector('#guide-paints').replaceChildren(
-      ...[
-        ...step.paints.flatMap((number) => zoneControls.getPaints(number, metals, step.surface)),
-        ...(step.glowPaints ?? []).flatMap(glow.getPaints),
-      ].map(({ name, color }) => {
+      ...listColors(step).map(({ color, text }) => {
         const item = document.createElement('li')
         const swatch = document.createElement('span')
         swatch.className = 'swatch'
         swatch.style.backgroundColor = color
-        const own = paints.findClosest(color) // from the list of paints you own
-        item.append(swatch, `${name} ${color}${own ? ` → ${own.name} (${own.quality})` : ''}`)
+        item.append(swatch, text)
         return item
       }),
     )
@@ -348,7 +373,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   }
 
   // Shows the model as it should look after this step.
-  function applyStep(step) {
+  function applyStep(step, showOutline = outlineBox.checked) {
     // Surfaces before this one are finished. Surfaces after it have only their base coat.
     const now = step.surface ? surfaceIds.indexOf(step.surface) : surfaceIds.length
     zoneControls.showStage(
@@ -356,7 +381,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
         surfaceIds.map((id, index) => {
           if (index < now) return [id, finished]
           if (index > now) return [id, { shows: surfaceSteps[id][0].shows }]
-          return [id, { ...step, outline: outlineBox.checked ? step.outline : [] }]
+          return [id, { ...step, outline: showOutline ? step.outline : [] }]
         }),
       ),
     )
@@ -364,14 +389,34 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
 
+  // Back to the normal look: five flat zones, or your own blends.
+  function showNormal() {
+    zoneControls.showStage(null)
+    edges.showStage(true)
+    glow.showStage(null)
+  }
+
+  // Goes through the finished look and then every step, for the printed guide.
+  function eachStep(visit) {
+    try {
+      showFinished()
+      visit(null)
+      steps.forEach((step, index) => {
+        applyStep(step, true)
+        visit({ title: step.title, tips: step.tips, colors: listColors(step) }, index + 1, steps.length)
+      })
+    } finally {
+      if (guide.hidden) showNormal()
+      else applyStep(steps[getCurrent()])
+    }
+  }
+
   function close() {
     compare(false)
     guide.hidden = true
     document.body.classList.remove('guide-open')
     openButton.disabled = false
-    zoneControls.showStage(null) // back to the normal five flat zones
-    edges.showStage(true)
-    glow.showStage(null)
+    showNormal()
     update()
     openButton.focus()
   }
@@ -437,6 +482,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     close,
     move,
     compare,
+    eachStep,
     isOpen: () => !guide.hidden,
     // Keeps the steps and paint list right when you change the materials.
     refresh: update,

@@ -45,7 +45,6 @@ export function setupHistory({ getState, restore, isBusy, onAction }) {
   }
 
   function step(from, to) {
-    if (timer) check() // do not miss something you did just now
     if (from.length === 0 || isBusy()) return
     to.push(now)
     restore(JSON.parse(from.pop()))
@@ -54,8 +53,16 @@ export function setupHistory({ getState, restore, isBusy, onAction }) {
     refresh()
     onAction(state)
   }
-  const undo = () => step(undoList, redoList)
-  const redo = () => step(redoList, undoList)
+  // Do not miss something you did just now. This comes first, because it can start a new redo list.
+  const catchUp = () => timer && check()
+  function undo() {
+    catchUp()
+    step(undoList, redoList)
+  }
+  function redo() {
+    catchUp()
+    step(redoList, undoList)
+  }
 
   for (const name of ['pointerup', 'click', 'change', 'keyup']) document.addEventListener(name, checkSoon)
   undoButton.addEventListener('click', undo)
@@ -66,7 +73,7 @@ export function setupHistory({ getState, restore, isBusy, onAction }) {
     redo,
     checkSoon,
     // Finish anything still waiting. Used just before the model changes.
-    finish: () => timer && check(),
+    finish: catchUp,
     // Snapshots only fit the model they came from.
     modelChanged() {
       clearTimeout(timer)

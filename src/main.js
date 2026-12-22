@@ -12,6 +12,7 @@ import { onPalettesChanged } from './paletteLibrary.js'
 import { setupPaletteEditor } from './paletteEditor.js'
 import { setupParts } from './parts.js'
 import { createPicker } from './picker.js'
+import { setupPrintGuide } from './printGuide.js'
 import { setupProject } from './project.js'
 import { setupSections } from './sections.js'
 import { setupAutosave } from './autosave.js'
@@ -278,6 +279,32 @@ function savePng() {
   resize()
 }
 
+// Draws several large pictures of the current view, for the printed guide.
+// "work" gets a function that draws the model as it is at that moment.
+function takePictures({ size, background }, work) {
+  const oldBackground = scene.background
+  const { greyView } = material.uniforms
+  const wasGrey = greyView.value
+  parts.hideHighlight()
+  renderer.setPixelRatio(size / Math.max(stage.clientWidth, stage.clientHeight))
+  scene.background = new THREE.Color(background)
+  greyView.value = false // the paper needs the real colours
+  changing = true // do not also draw on screen after every change
+  try {
+    work(() => {
+      glow.update()
+      glow.hideBeads()
+      renderer.render(scene, camera)
+      return canvas
+    })
+  } finally {
+    changing = false
+    scene.background = oldBackground
+    greyView.value = wasGrey
+    resize() // back to the normal size
+  }
+}
+
 // --- Swapping between your model and the example shapes ---
 function showOnly(showingModel) {
   shapes.visible = !showingModel
@@ -421,6 +448,12 @@ function materialsChanged() {
 document.querySelector('#palette-menu').addEventListener('change', materialsChanged)
 onPalettesChanged(materialsChanged)
 setupPaletteEditor({ zoneControls, parts })
+setupPrintGuide({
+  guide,
+  takePictures,
+  getModelName: () => model?.userData.file.name.replace(/\.stl$/i, '') ?? 'example shapes',
+  hasPaints: paints.hasPaints,
+})
 const sections = setupSections()
 setupTabs({ onChange: sections.refresh })
 materialsChanged()
