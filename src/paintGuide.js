@@ -252,6 +252,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   const done = new Set() // the keys of the steps you have ticked
   const compareButton = document.querySelector('#guide-compare')
   let comparing = false
+  const listeners = []
   let steps = []
   let currentKey = '' // the step on screen. A key stays right when steps are added or removed
 
@@ -321,6 +322,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     steps = listSteps()
     if (!guide.hidden) showStep()
     tracker.show(steps, done, guide.hidden ? null : steps[getCurrent()].key, firstUnfinished())
+    for (const listener of listeners) listener()
   }
 
   function showStep() {
@@ -484,6 +486,8 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     compare,
     eachStep,
     isOpen: () => !guide.hidden,
+    getStep: () => (guide.hidden ? null : steps[getCurrent()]),
+    onUpdate: (listener) => listeners.push(listener),
     // Keeps the steps and paint list right when you change the materials.
     refresh: update,
     // Used when you save or load a project.

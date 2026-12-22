@@ -23,6 +23,7 @@ import { setupShortcuts } from './shortcuts.js'
 import { setupTabs } from './tabs.js'
 import { createShapes } from './shapes.js'
 import { analyseSurface, prepareParts } from './surface.js'
+import { setupWetPalette } from './wetPalette.js'
 import { setupZoneControls } from './zoneControls.js'
 import './style.css'
 
@@ -449,7 +450,8 @@ function materialsChanged() {
 document.querySelector('#palette-menu').addEventListener('change', materialsChanged)
 onPalettesChanged(materialsChanged)
 const paletteEditor = setupPaletteEditor({ zoneControls, parts })
-setupPaintRack({ paints, zoneName, showPalette: paletteEditor.show })
+const { findLabel } = setupPaintRack({ paints, zoneName, showPalette: paletteEditor.show })
+const wetPalette = setupWetPalette({ paints, guide, glow, getMaterials, zoneName, findLabel })
 setupPrintGuide({
   guide,
   takePictures,
@@ -494,6 +496,6 @@ const autosave = setupAutosave({
 })
 history.modelChanged()
 autosave.modelChanged()
-setupShortcuts({ guide, paintingMode: setupPaintingMode({ guide }), history, isPlacingGlow: glow.isPlacing })
+setupShortcuts({ guide, wetPalette, paintingMode: setupPaintingMode({ guide }), history, isPlacingGlow: glow.isPlacing })
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size

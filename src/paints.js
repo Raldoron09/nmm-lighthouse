@@ -1,14 +1,27 @@
 import { isSolidPaint } from './paintKinds.js'
-import { findRecipe } from './recipes.js'
+import { describeRecipe, findRecipe } from './recipes.js'
 import { readStored, store } from './storage.js'
 
 const STORAGE_KEY = 'nmm-own-paints'
+const MIXES_KEY = 'nmm-mixes'
 const MAX_PAINTS = 1000
+const MAX_MIXES = 200
 
 // Reads a line such as "My red #a01c1c".
 function readLine(line) {
   const found = /^(.{1,100}?)[\s,;]+(#[0-9a-f]{6})$/i.exec(line.trim())
   return found && { name: found[1], color: found[2].toLowerCase() }
+}
+
+// Checks a remembered mix, so damaged data can never break the app.
+function cleanMix(mix) {
+  const isColor = (color) => typeof color === 'string' && /^#[0-9a-f]{6}$/.test(color)
+  const isPart = (part) =>
+    typeof part?.name === 'string' && part.name.length <= 100 && isColor(part.color) &&
+    Number.isInteger(part.amount) && part.amount > 0 && part.amount <= 100
+  const { color, parts } = mix ?? {}
+  if (!isColor(color) || !Array.isArray(parts) || parts.length < 1 || parts.length > 4 || !parts.every(isPart)) return null
+  return [color, parts]
 }
 
 // Keeps a list of the paints you own and finds the best one, or a mix, for a colour.
@@ -29,6 +42,7 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
     message.classList.toggle('error', isError)
   }
 
+  const mixes = new Map(readStored(MIXES_KEY).map(cleanMix).filter(Boolean)) // the mixes you adjusted yourself
   let recipes = new Map() // answers we already worked out, until your list changes
   const listeners = []
 
@@ -45,8 +59,19 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
 
   // One of your paints, or a mix of them. Returns null if you have none that suit.
   function getRecipe(color) {
+    if (mixes.has(color)) return describeRecipe(color, mixes.get(color)) // your own mix wins
     if (!recipes.has(color)) recipes.set(color, findRecipe(color, getSolid()))
     return recipes.get(color)
+  }
+
+  // Remembers your own mix for a colour. Use null to go back to the suggested one.
+  function keepMix(color, parts) {
+    mixes.delete(color)
+    if (parts) mixes.set(color, parts)
+    if (mixes.size > MAX_MIXES) mixes.delete(mixes.keys().next().value) // forget the oldest
+    store(MIXES_KEY, [...mixes].map(([wanted, list]) => ({ color: wanted, parts: list })))
+    refresh()
+    onChange()
   }
 
   function makeSwatch(color) {
@@ -126,6 +151,9 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
   return {
     refresh,
     getRecipe,
+    keepMix,
+    isKept: (color) => mixes.has(color),
+    listSolid: getSolid,
     hasPaints: () => getSolid().length > 0,
     // Used by the paint search and the paint rack.
     list: () => paints,

@@ -117,11 +117,22 @@ export function findRecipe(color, paints) {
       }
     }
   }
-  const { difference } = best
+  return describeRecipe(color, best.parts)
+}
+
+const findShared = (a, b) => (b === 0 ? a : findShared(b, a % b))
+
+// Everything about one mix. "wanted" is the colour it should match.
+export function describeRecipe(wanted, list) {
+  const shared = list.map(({ amount }) => amount).reduce(findShared) // 2 and 2 is the same as 1 and 1
+  const parts = list.map(({ name, color, amount }) => ({ name, color, amount: amount / shared }))
+  const color = parts.length === 1 ? parts[0].color : mixColors(parts)
+  const difference = getDifference(wanted, color)
   return {
-    text: describeParts(best.parts),
-    color: best.color,
-    isMix: best.parts.length > 1,
+    parts,
+    text: describeParts(parts),
+    color,
+    isMix: parts.length > 1,
     quality: difference < CLOSE ? 'close' : difference < SIMILAR ? 'similar' : 'not a good match',
   }
 }
@@ -138,7 +149,7 @@ export function findHalfway(first, second) {
     const parts = [{ ...first, amount: x }, { ...second, amount: y }]
     const color = mixColors(parts)
     const difference = Math.hypot(...toOklab(color).map((value, n) => value - middle[n]))
-    if (!best || difference < best.difference) best = { text: describeParts(parts), color, difference }
+    if (!best || difference < best.difference) best = { parts, text: describeParts(parts), color, difference }
   }
   return best
 }

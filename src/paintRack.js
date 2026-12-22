@@ -514,6 +514,9 @@ export function setupPaintRack({ paints, zoneName, showPalette }) {
   })
   get('scheme-save').addEventListener('click', save)
 
+  const findLabel = (color) =>
+    rows.flatMap(({ slots }) => slots).find((slot) => slot?.color === color)?.label ?? null
+
   // Bottles dragged here must not look like a dropped STL file.
   for (const name of ['dragover', 'drop']) {
     rack.addEventListener(name, (event) => {
@@ -532,4 +535,5 @@ export function setupPaintRack({ paints, zoneName, showPalette }) {
       refreshDetail()
     })
   })
+  return { findLabel } // names a colour that came from your scheme
 }

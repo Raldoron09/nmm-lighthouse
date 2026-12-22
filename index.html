@@ -181,6 +181,7 @@
           <button id="lock-light" type="button">Lock light</button>
           <button id="lock-view" type="button">Lock view</button>
           <button type="button" data-open-rack title="Pick paint bottles and build a colour scheme">Paint rack</button>
+          <button id="open-wet-palette" type="button" aria-expanded="false" title="See your paint mixes on a wet palette">Wet palette</button>
           <button id="painting-mode" type="button">Painting mode</button>
           <button id="print-guide" type="button" title="Print every step, or save them as a PDF">Print guide</button>
           <button id="save-png" type="button">Save PNG</button>
@@ -217,6 +218,20 @@
       </section>
     </main>
 
+    <section id="wet-palette" aria-label="Wet palette" hidden>
+      <header title="Drag to move">
+        <h2>Wet palette</h2>
+        <button id="wet-fold" type="button">Hide mixing</button>
+        <button id="wet-close" type="button">Close</button>
+      </header>
+      <div id="wet-tray">
+        <ul id="wet-pots" aria-label="Paints to put out"></ul>
+        <div id="wet-paper"></div>
+      </div>
+      <p id="wet-note"></p>
+      <div id="wet-bench"></div>
+    </section>
+
     <dialog id="shortcuts" aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title">Keyboard shortcuts</h2>
       <dl>
@@ -228,6 +243,7 @@
         <dt>Hold C</dt><dd>See the finished look during the guide</dd>
         <dt>P</dt><dd>Painting mode</dd>
         <dt>Esc</dt><dd>Leave painting mode</dd>
+        <dt>W</dt><dd>Open or close the wet palette</dd>
         <dt>B</dt><dd>Black and white</dd>
         <dt>L</dt><dd>Lock or unlock the light</dd>
         <dt>1 2 3 4 5</dt><dd>Look from the front, back, left, right or top</dd>

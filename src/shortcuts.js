@@ -1,5 +1,5 @@
 // Keyboard shortcuts. "?" shows the list.
-export function setupShortcuts({ guide, paintingMode, history, isPlacingGlow }) {
+export function setupShortcuts({ guide, wetPalette, paintingMode, history, isPlacingGlow }) {
   const help = document.querySelector('#shortcuts')
   const click = (id) => document.querySelector(id).click() // does nothing if the button is disabled
 
@@ -10,6 +10,7 @@ export function setupShortcuts({ guide, paintingMode, history, isPlacingGlow }) 
     d: () => guide.isOpen() && click('#guide-done'),
     c: () => guide.compare(true),
     p: () => paintingMode.toggle(),
+    w: () => wetPalette.toggle(),
     b: () => click('#grey-view'),
     l: () => click('#lock-light'),
     1: () => click('[data-view=front]'),
