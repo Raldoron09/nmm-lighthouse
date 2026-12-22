@@ -1,6 +1,6 @@
 # NMM Lighthouse
 
-![NMM Lighthouse: a gold figure with a sword and shield, next to the five zones from deep shadow to white spot](docs/images/social-preview.png)
+![NMM Lighthouse: gold armour with a winged skull on the chest, next to the five zones from deep shadow to white spot](docs/images/social-preview.png)
 
 A free tool that shows where to paint **non-metallic metal (NMM)** highlights on your miniatures.
 Load a 3D model, move the light, and follow the steps with your own paints.
