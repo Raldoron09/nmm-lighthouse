@@ -10,7 +10,7 @@ export const getRecessColor = (deepShadow) => fromLight(toLight(deepShadow).map(
 // First it draws how far away everything is. The model's shader then looks around each point.
 // Where the nearby surface rises on the other side, the point must lie in a recess.
 // This also works where two separate pieces only touch or overlap.
-export function setupRecess({ material, renderer, scene, camera, render }) {
+export function setupRecess({ material, renderer, scene, camera, render, isNeeded }) {
   const onBox = document.querySelector('#recess-on')
   const width = document.querySelector('#recess-width')
   const detail = document.querySelector('#recess-detail')
@@ -28,7 +28,7 @@ export function setupRecess({ material, renderer, scene, camera, render }) {
   function update() {
     const show = onBox.checked && stageShows
     uniforms.recessOn.value = show
-    if (!show) return
+    if (!show && !isNeeded()) return // rust uses the recesses too
     renderer.getDrawingBufferSize(size)
     if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y)
 

@@ -23,7 +23,7 @@ const fixedZones = {
 
 const ALL = [0, 1, 2, 3, 4]
 
-export function setupZoneControls(material, render) {
+export function setupZoneControls(material, render, sky) {
   const { zoneColors, surfaceKinds, zoneLimits, bounceStart, softness, outlined } = material.uniforms
   let stage = null // during the painting guide: what each kind of surface looks like
   const paletteMenu = document.querySelector('#palette-menu')
@@ -144,6 +144,7 @@ export function setupZoneControls(material, render) {
       surfaceKinds.value[number] = surfaceIds.indexOf(surface)
       shows.forEach((shown, n) => zoneColors.value[number * 5 + n].set(colors[shown]))
     })
+    sky.setPalettes(surfaceKinds.value.map((_, number) => paletteOf(number)), stage?.metal)
     for (const row of rows) row.swatch.style.backgroundColor = getPalette(mainSlot).colors[row.zone.color]
     render()
   }

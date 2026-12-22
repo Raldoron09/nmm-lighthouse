@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { EXTRAS_LAYER } from './edges.js'
+import { EXTRAS_LAYER } from './layers.js'
 
 // Tints the part you are pointing at, before you click it.
 export function createPartHighlight(scene) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { EXTRAS_LAYER } from './edges.js'
+import { EXTRAS_LAYER } from './layers.js'
 import { createGlowShadow } from './glowShadow.js'
 import { MAX_GLOWS } from './nmmMaterial.js'
 import { glowPalettes } from './palettes.js'

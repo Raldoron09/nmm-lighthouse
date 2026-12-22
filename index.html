@@ -14,20 +14,49 @@
         <button type="button" role="tab" data-tab="light" title="Light, edges and glow">Light</button>
         <button type="button" role="tab" data-tab="paints">Paints</button>
       </div>
+      <button id="simple-mode" type="button">Simple mode</button>
       <button id="toggle-sections" type="button">Close all sections</button>
 
-      <fieldset id="model-menu" data-tab="model">
+      <fieldset id="model-menu" data-tab="model" data-simple>
         <legend>Your model</legend>
-        <p>Drop an STL file anywhere, or choose one. It stays on this computer.</p>
-        <button id="choose-model" type="button">Choose STL file</button>
-        <input id="model-file" type="file" accept=".stl" hidden />
+        <p>Drop STL files anywhere, or choose them. Several files together become one kit. They stay on this computer.</p>
+        <button id="choose-model" type="button">Choose STL files</button>
+        <input id="model-file" type="file" accept=".stl" multiple hidden />
+        <button id="load-practice" type="button">Try the practice model</button>
         <button id="show-examples" type="button" hidden>Back to example shapes</button>
         <p id="model-message" role="status"></p>
       </fieldset>
 
+      <fieldset id="kit-menu" data-tab="model">
+        <legend>Parts of a kit</legend>
+        <p id="kit-help">Load two or more STL files together to hide, move or colour each one.</p>
+        <div id="kit-options" hidden>
+          <ul id="kit-list"></ul>
+          <strong id="kit-chosen"></strong>
+          <label for="kit-material">Material for the whole part</label>
+          <select id="kit-material"></select>
+          <div class="pair">
+            <button id="kit-move" type="button">Move</button>
+            <button id="kit-turn" type="button">Turn</button>
+          </div>
+          <div class="pair">
+            <button id="kit-reset" type="button">Put it back</button>
+            <button id="kit-remove" type="button">Remove it</button>
+          </div>
+          <strong>All parts</strong>
+          <div class="pair">
+            <button id="kit-spread" type="button">Spread out</button>
+            <button id="kit-reset-all" type="button">Put all back</button>
+          </div>
+          <button id="kit-add" type="button">Add more STL files</button>
+          <input id="kit-files" type="file" accept=".stl" multiple hidden />
+          <button id="kit-names" type="button">Use file names as part names</button>
+        </div>
+      </fieldset>
+
       <fieldset id="project-menu" data-tab="model">
         <legend>Your project</legend>
-        <p>Saves your materials, colours, mixes, light, glow and view. Keep your STL file too, because it is not included.</p>
+        <p>Saves your materials, part names, colours, mixes, light, effects and view. Keep your STL file too, because it is not included.</p>
         <button id="save-project" type="button">Save project</button>
         <button id="load-project" type="button">Load project</button>
         <input id="project-file" type="file" accept=".json" hidden />
@@ -35,12 +64,14 @@
         <p id="autosave-message" role="status"></p>
       </fieldset>
 
-      <fieldset id="light-menu" data-tab="light">
+      <fieldset id="light-menu" data-tab="light" data-simple>
         <legend>Light</legend>
         <label for="light-side">Light left / right <output id="light-side-value"></output></label>
         <input id="light-side" type="range" min="-180" max="180" value="-30" />
         <label for="light-height">Light height <output id="light-height-value"></output></label>
         <input id="light-height" type="range" min="-90" max="90" value="35" />
+        <button id="compare-lights" type="button" data-advanced>Compare four lights</button>
+        <p id="light-message" role="status"></p>
       </fieldset>
 
       <fieldset id="shape-menu" data-tab="model">
@@ -54,7 +85,7 @@
         <button id="reset-view" type="button">Reset view and shapes</button>
       </fieldset>
 
-      <fieldset id="palette-menu" data-tab="colours">
+      <fieldset id="palette-menu" data-tab="colours" data-simple>
         <legend>Palette</legend>
       </fieldset>
 
@@ -76,11 +107,28 @@
       </fieldset>
 
       <fieldset id="parts-menu" data-tab="colours">
-        <legend>Materials by part</legend>
+        <legend>Materials and part names</legend>
         <button id="paint-parts" type="button">Paint parts</button>
         <div id="parts-options" hidden>
-          <label for="part-metal">Material</label>
-          <select id="part-metal"></select>
+          <div id="part-target" role="radiogroup" aria-label="What to change">
+            <label><input type="radio" name="part-target" value="metal" checked /> Give a material</label>
+            <label><input type="radio" name="part-target" value="label" /> Give a name</label>
+          </div>
+          <div id="part-metal-row">
+            <label for="part-metal">Material</label>
+            <select id="part-metal"></select>
+          </div>
+          <div id="part-name-row">
+            <label for="part-new-name">New name, such as Helmet</label>
+            <div class="pair">
+              <input id="part-new-name" type="text" maxlength="40" autocomplete="off" />
+              <button id="part-add-name" type="button">Add</button>
+            </div>
+            <label for="part-name">Name to paint</label>
+            <select id="part-name"></select>
+            <button id="part-delete-name" type="button">Delete this name</button>
+            <p>Everything without this name fades, so you can see what belongs to it.</p>
+          </div>
           <div id="part-tools" role="radiogroup" aria-label="What to paint">
             <label><input type="radio" name="part-tool" value="piece" checked /> Whole separate piece</label>
             <label><input type="radio" name="part-tool" value="area" /> Area up to sharp edges</label>
@@ -97,6 +145,7 @@
           <p id="parts-message" role="status"></p>
           <button id="parts-clear" type="button">Clear all parts</button>
         </div>
+        <label><input id="guide-by-part" type="checkbox" checked /> Guide goes through named parts one by one</label>
       </fieldset>
 
       <fieldset id="zone-menu" data-tab="colours">
@@ -104,6 +153,19 @@
         <p>These sizes are for metal. Leather, cloth and gems have their own.</p>
         <div id="zone-list"></div>
         <button id="reset-sizes" type="button">Reset zone sizes</button>
+      </fieldset>
+
+      <fieldset id="sky-menu" data-tab="light">
+        <legend>Sky and earth</legend>
+        <label><input id="sky-on" type="checkbox" /> Reflect sky and ground</label>
+        <div id="sky-options" hidden>
+          <p>A classic look for metal: cool sky above, warm ground below, and a sharp dark horizon between them.</p>
+          <label for="sky-horizon">Horizon height <output id="sky-horizon-value"></output></label>
+          <input id="sky-horizon" type="range" min="-50" max="50" value="0" />
+          <label for="sky-tint">Sky and ground colour <output id="sky-tint-value"></output></label>
+          <input id="sky-tint" type="range" min="0" max="100" step="5" value="55" />
+          <label class="tick"><input id="sky-blend" type="checkbox" /> Blend the zones</label>
+        </div>
       </fieldset>
 
       <fieldset id="recess-menu" data-tab="light">
@@ -124,6 +186,20 @@
         <div id="edge-options" hidden>
           <label for="edge-width">Line width <output id="edge-width-value"></output></label>
           <input id="edge-width" type="range" min="40" max="250" step="10" value="100" />
+          <label class="tick"><input id="edge-stages" type="checkbox" checked /> Paint them in three stages</label>
+          <p>A wide dull line, a thin bright line on top, then dots on the corners.</p>
+        </div>
+      </fieldset>
+
+      <fieldset id="wear-menu" data-tab="light">
+        <legend>Weathering</legend>
+        <label><input id="wear-scratches" type="checkbox" /> Scratches</label>
+        <label><input id="wear-chips" type="checkbox" /> Chips along edges</label>
+        <label><input id="wear-rust" type="checkbox" /> Rust in recesses</label>
+        <div id="wear-options" hidden>
+          <label for="wear-amount">Amount <output id="wear-amount-value"></output></label>
+          <input id="wear-amount" type="range" min="0" max="100" step="5" value="50" />
+          <p>Only on metal. The places are suggestions, so you do not need to copy every mark.</p>
         </div>
       </fieldset>
 
@@ -189,14 +265,15 @@
           <button id="undo" type="button" title="Ctrl+Z" disabled>Undo</button>
           <button id="redo" type="button" title="Ctrl+Y" disabled>Redo</button>
           <button id="open-guide" type="button">Painting guide</button>
-          <button id="grey-view" type="button">Black and white</button>
-          <button id="lock-light" type="button">Lock light</button>
-          <button id="lock-view" type="button">Lock view</button>
-          <button type="button" data-open-rack title="Pick paint bottles and build a colour scheme">Paint rack</button>
-          <button id="open-wet-palette" type="button" aria-expanded="false" title="See your paint mixes on a wet palette">Wet palette</button>
-          <button id="painting-mode" type="button">Painting mode</button>
-          <button id="print-guide" type="button" title="Print every step, or save them as a PDF">Print guide</button>
-          <button id="save-png" type="button">Save PNG</button>
+          <button id="grey-view" type="button" data-advanced>Black and white</button>
+          <button id="lock-light" type="button" data-advanced>Lock light</button>
+          <button id="lock-view" type="button" data-advanced>Lock view</button>
+          <button type="button" data-advanced data-open-rack title="Pick paint bottles and build a colour scheme">Paint rack</button>
+          <button id="open-wet-palette" type="button" data-advanced aria-expanded="false" title="See your paint mixes on a wet palette">Wet palette</button>
+          <button id="painting-mode" type="button" data-advanced>Painting mode</button>
+          <button id="open-photo" type="button" data-advanced title="Compare a photo of your model with this picture">Compare photo</button>
+          <button id="print-guide" type="button" data-advanced title="Print every step, or save them as a PDF">Print guide</button>
+          <button id="save-png" type="button" data-advanced>Save PNG</button>
           <button id="show-shortcuts" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
         </div>
         <div id="views" role="group" aria-label="Look from">
@@ -261,8 +338,72 @@
         <dt>1 2 3 4 5</dt><dd>Look from the front, back, left, right or top</dd>
         <dt>?</dt><dd>Show this list</dd>
       </dl>
+      <button id="start-tour" type="button">Show the welcome tour</button>
       <form method="dialog"><button>Close</button></form>
     </dialog>
+
+    <dialog id="print-choice" aria-labelledby="print-title">
+      <h2 id="print-title">Print the painting guide</h2>
+      <form method="dialog">
+        <label><input type="radio" name="print-sides" checked /> The view on screen</label>
+        <label><input id="print-both" type="radio" name="print-sides" /> The view on screen (front) and the opposite side (back)</label>
+        <p>Turn the model to its best side first. You can also save the guide as a PDF.</p>
+        <div class="pair">
+          <button value="print">Print</button>
+          <button value="">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="lights" class="wide-dialog" aria-labelledby="lights-title">
+      <header>
+        <h2 id="lights-title">Compare lights</h2>
+        <label><input id="lights-grey" type="checkbox" /> Black and white</label>
+        <form method="dialog"><button>Close</button></form>
+      </header>
+      <div id="lights-grid"></div>
+    </dialog>
+
+    <dialog id="photo" class="wide-dialog" aria-labelledby="photo-title">
+      <header>
+        <h2 id="photo-title">Compare a photo</h2>
+        <button id="photo-choose" type="button">Choose photo</button>
+        <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+        <form method="dialog"><button>Close</button></form>
+      </header>
+      <div id="photo-area">
+        <div><canvas id="photo-app" role="img" aria-label="Your model in the app"></canvas></div>
+        <div>
+          <img id="photo-picture" alt="Your photo" draggable="false" hidden />
+          <p id="photo-empty">Choose a photo of your painted model. It stays on this computer and is not saved with your project.</p>
+        </div>
+      </div>
+      <p id="photo-message" role="alert"></p>
+      <div id="photo-controls">
+        <label><input id="photo-side" type="radio" name="photo-layout" checked /> Side by side</label>
+        <label><input id="photo-top" type="radio" name="photo-layout" /> On top</label>
+        <label><input id="photo-grey" type="checkbox" /> Black and white</label>
+        <label>Photo size <input id="photo-zoom" type="range" min="20" max="400" value="100" /></label>
+        <label>Turn photo <input id="photo-turn" type="range" min="-180" max="180" value="0" /></label>
+        <label id="photo-clear-row">See-through <input id="photo-clear" type="range" min="0" max="100" value="50" /></label>
+        <button id="photo-reset" type="button">Reset photo</button>
+      </div>
+      <p>Drag the photo to move it. Close this window and turn the model if the angle does not match.</p>
+    </dialog>
+
+    <div id="tour-ring" hidden></div>
+    <section id="tour" role="dialog" aria-labelledby="tour-title" hidden>
+      <h2 id="tour-title"></h2>
+      <p id="tour-text" aria-live="polite"></p>
+      <button id="tour-model" type="button">Load the practice model</button>
+      <button id="tour-simple" type="button">Start in simple mode</button>
+      <footer>
+        <span id="tour-count"></span>
+        <button id="tour-close" type="button">Close tour</button>
+        <button id="tour-back" type="button">Back</button>
+        <button id="tour-next" type="button">Next</button>
+      </footer>
+    </section>
 
     <dialog id="rack" aria-labelledby="rack-title">
       <header>

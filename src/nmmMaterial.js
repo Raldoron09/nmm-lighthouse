@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { PALETTE_SLOTS } from './paletteLibrary.js'
 import { surfaceIds } from './palettes.js'
+import { createSkyUniforms, skyShader } from './skyEarth.js'
+import { createWearUniforms, wearShader } from './weathering.js'
 
 export const MAX_GLOWS = 4
 const MATERIALS = PALETTE_SLOTS + 1 // the main palette plus every palette slot
@@ -20,24 +22,32 @@ const vertexShader = /* glsl */ `
   // Where the shape is for painting. Normally that is where you see it, but while
   // the light is locked it stays where the shape was when you locked it.
   uniform mat4 paintMatrix;
+  uniform vec3 roomCentre; // the middle of the pretend room, measured on the shape itself
 
   varying vec3 vNormal;    // which way the surface faces
   varying vec3 vPosition;  // where the point is in the scene
-  varying vec3 vFromCentre; // where the point is, measured from the shape's centre
+  varying vec3 vFromCentre; // where the point is, measured from the room's centre
   attribute float metal; // which material this triangle has, 0 = the main palette
   varying float vMetal;
+  attribute float label; // which named part this triangle belongs to, 0 = none
+  varying float vLabel;
+  varying vec3 vModelPosition;
+  varying vec3 vModelNormal;
   varying vec3 vGlowNormal;   // the same, but always where you see the shape now
   varying vec3 vGlowPosition;
   varying vec3 vViewPosition; // where the point is, seen from the camera
 
   void main() {
     vMetal = metal;
+    vLabel = label;
+    vModelPosition = position;
+    vModelNormal = normal;
     vGlowNormal = mat3(modelMatrix) * normal;
     vGlowPosition = (modelMatrix * vec4(position, 1.0)).xyz;
     vec4 paintPosition = paintMatrix * vec4(position, 1.0);
     vNormal = mat3(paintMatrix) * normal;
     vPosition = paintPosition.xyz;
-    vFromCentre = paintPosition.xyz - paintMatrix[3].xyz;
+    vFromCentre = paintPosition.xyz - (paintMatrix * vec4(roomCentre, 1.0)).xyz;
     vViewPosition = (modelViewMatrix * vec4(position, 1.0)).xyz;
     gl_Position = projectionMatrix * vec4(vViewPosition, 1.0);
   }
@@ -112,8 +122,16 @@ export const glowShader = /* glsl */ `
     return color;
   }
 
+  // The guide can work on one named part at a time. Everything else fades away.
+  uniform float focusLabel; // -1 = show everything
+  uniform vec3 focusBackground;
+  varying float vLabel;
+
   // Black and white view: keep only how bright the colour looks.
   vec3 toView(vec3 color) {
+    if (focusLabel >= 0.0 && abs(vLabel - focusLabel) > 0.5) {
+      color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), focusBackground, 0.72);
+    }
     return greyView ? vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))) : color;
   }
 `
@@ -177,6 +195,8 @@ const fragmentShader = /* glsl */ `
   uniform float roomSize;      // size of the pretend room that the metal reflects
   ${glowShader}
   ${recessShader}
+  ${skyShader}
+  ${wearShader}
 
   void main() {
     // 1. Bounce your line of sight off the surface, like a mirror.
@@ -234,14 +254,24 @@ const fragmentShader = /* glsl */ `
       color = mix(color, outlineColor, outlined[kind * 5 + i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
     }
 
+    //    Sky and earth is another way to paint metal, so it replaces all of the above.
+    bool isMetal = kind == 0;
+    if (skyOn && isMetal) color = skyZones(material, seen, distanceFromLight, max(zoneLimits[0], 0.0));
+
     // 6. Draw dark lines in the recesses.
+    bool rusty = isMetal && wearOn[2] > 0.5;
+    float recess = recessOn || rusty ? findRecess(normalize(mat3(viewMatrix) * vGlowNormal)) : 0.0;
     if (recessOn) {
-      float recess = findRecess(normalize(mat3(viewMatrix) * vGlowNormal));
       vec3 dark = recessMarked ? outlineColor : zoneColors[first] * 0.4; // the same as getRecessColor
       color = mix(color, dark, smoothstep(recessLimit * 0.8, recessLimit * 1.2, recess));
     }
 
-    // 7. Add the coloured glow (OSL), if there is one.
+    // 7. Scratches, chips and rust, only on metal.
+    if (isMetal && wearOn[0] + wearOn[1] + wearOn[2] > 0.0) {
+      color = addWear(color, zoneColors[first] * 0.6, zoneColors[first + 3], recess);
+    }
+
+    // 8. Add the coloured glow (OSL), if there is one.
     color = addGlow(color);
 
     gl_FragColor = vec4(toView(color), 1.0);
@@ -286,6 +316,11 @@ export function createNmmMaterial() {
       recessRadius: { value: 0 },
       recessLimit: { value: 1 },
       roomSize: { value: 3 },
+      roomCentre: { value: new THREE.Vector3() },
+      focusLabel: { value: -1 },
+      focusBackground: { value: new THREE.Color() },
+      ...createSkyUniforms(MATERIALS),
+      ...createWearUniforms(),
     },
   })
 }

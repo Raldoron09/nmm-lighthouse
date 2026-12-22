@@ -1,7 +1,9 @@
 import { findHalfway } from './recipes.js'
 import { getRecessColor } from './recess.js'
 import { surfaceIds, surfaces } from './palettes.js'
+import { SKY_ZONES } from './skyEarth.js'
 import { setupTracker } from './tracker.js'
+import { RUST_COLORS } from './weathering.js'
 
 // Colour numbers: 0 deep shadow, 1 shadow, 2 midtone, 3 highlight, 4 white spot.
 // "paints": the colours you need for this step.
@@ -85,6 +87,54 @@ const metalSteps = [
     ],
   },
 ]
+
+// Metal that reflects sky and earth. It has seven zones of its own (see SKY_ZONES), so these
+// steps use "skyPaints", "shows7", "outline7", "blend7" and "skyMixes" instead.
+// Edges: 0 light/dark ground, 1 dark ground/horizon, 2 horizon/pale sky, 3 pale sky/sky, 4 sky/deep sky, 5 white spot.
+const skySteps = [
+  {
+    title: 'Base coat: sky',
+    skyPaints: [4],
+    shows7: [4, 4, 4, 4, 4, 4, 4],
+    tips: ['Paint the whole metal area with the sky colour in two thin coats.', 'Everything that faces upwards will reflect the sky. Everything that faces down will reflect the ground.'],
+  },
+  {
+    title: 'Place the ground',
+    skyPaints: [2],
+    shows7: [2, 2, 2, 4, 4, 4, 4],
+    outline7: [2],
+    tips: ['Paint everything below the outline with the light ground colour.', 'Follow the line exactly. It bends with the surface, and that bend is what makes it look like polished metal.'],
+  },
+  {
+    title: 'Paint the horizon',
+    skyPaints: [1, 0],
+    shows7: [0, 1, 2, 4, 4, 4, 4],
+    outline7: [0, 1],
+    tips: ['Paint the dark ground first, then the darkest line right under the sky.', 'Keep the top of the line razor sharp. This is the most important edge of the whole effect.'],
+  },
+  {
+    title: 'Shape the sky',
+    skyPaints: [5, 3],
+    shows7: [0, 1, 2, 3, 4, 5, 5],
+    outline7: [3, 4],
+    tips: ['Paint the pale sky just above the horizon, where a real sky is lightest.', 'Paint the deep sky at the very top.'],
+  },
+  {
+    title: 'Place the white spot',
+    skyPaints: [6],
+    shows7: [0, 1, 2, 3, 4, 5, 6],
+    outline7: [5],
+    tips: ['Add the brightest colour inside the outline, where the metal reflects the light itself.', 'Compare your model with the screen before you blend.'],
+  },
+  {
+    title: 'Blend the sky and the ground',
+    skyPaints: [1, 2, 3, 4, 5],
+    shows7: [0, 1, 2, 3, 4, 5, 6],
+    blend7: true,
+    skyMixes: [[1, 2], [3, 4], [4, 5]],
+    tips: ['Blend the sky colours into each other, and the ground colours into each other.', 'Never blend across the top of the horizon line. It has to stay sharp.'],
+  },
+].map((step) => ({ ...step, sky: true, paints: [], shows: [0, 1, 2, 3, 4] }))
 
 // Leather and cloth are not mirrors, so their light areas are wider and softer.
 const leatherSteps = [
@@ -194,12 +244,13 @@ const surfaceSteps = { metal: metalSteps, leather: leatherSteps, cloth: clothSte
 // Extra steps when the glow is switched on. Glow colours: 0 faint, 1 middle, 2 bright, 3 hot centre.
 // "layers" is how many glow zones to show.
 const finished = { shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4] }
-const finishedMetal = { paints: [], recess: true, edges: true }
+const finishedMetal = { paints: [], recess: true, edges: true, wear: 3 }
 
 // Extra step when recess shading is switched on.
 const recessStep = {
   ...finishedMetal,
   edges: false, // the bright edges come after the dark lines
+  wear: 0,
   title: 'Darken the recesses',
   recessPaint: true,
   outline: [], // the lines are marked in pink instead
@@ -214,6 +265,7 @@ const recessStep = {
 // Extra step when edge highlights are switched on.
 const edgeStep = {
   ...finishedMetal,
+  wear: 0,
   title: 'Paint the edge highlights',
   paints: [2, 3, 4],
   tips: [
@@ -222,6 +274,68 @@ const edgeStep = {
     'Keep the lines as thin as you can. If one is too thick, tidy it with the colour next to it.',
   ],
 }
+
+// The same, but split into three stages.
+const stagedEdgeSteps = [
+  {
+    ...edgeStep,
+    title: 'Edges 1: wide dull line',
+    paints: [2, 3],
+    edgeStage: 1,
+    tips: [
+      'Paint a fairly wide line along every sharp edge. Use the side of the brush and pull it along lightly.',
+      'Use the highlight colour on edges that face the light, and the midtone on edges in shadow.',
+    ],
+  },
+  {
+    ...edgeStep,
+    title: 'Edges 2: thin bright line',
+    paints: [4],
+    edgeStage: 2,
+    tips: ['Add a much thinner bright line on top, only on edges that face the light.', 'Leave some of the dull line showing on both sides.'],
+  },
+  {
+    ...edgeStep,
+    title: 'Edges 3: dots on the corners',
+    paints: [4],
+    edgeStage: 3,
+    tips: ['Put a tiny dot of the brightest colour where edges meet, because corners catch the most light.', 'Touch the model with just the tip of the brush. If a dot is too big, tidy it with the highlight colour.'],
+  },
+]
+
+// Extra steps for weathering. "wear" is how many kinds of marks to show, "wearMark" which one is pink.
+const wearSteps = [
+  {
+    kind: 'scratches',
+    title: 'Paint the scratches',
+    wearPaints: ['dark', 'light'],
+    tips: [
+      'Paint thin, short dark lines on open areas. Vary their length and direction.',
+      'Add a fine light line just below each one. It is the lower lip of the scratch, catching the light.',
+      'A few good scratches look better than many. Put most where the armour would really be hit.',
+    ],
+  },
+  {
+    kind: 'chips',
+    title: 'Paint the chips',
+    wearPaints: ['light', 'dark'],
+    tips: [
+      'Dab small, uneven marks of the light colour along the edges. A torn bit of sponge works well.',
+      'Fill the middle of each mark with the dark colour, so a thin light rim is left.',
+      'Chips belong on corners, knees, shield rims and blade edges.',
+    ],
+  },
+  {
+    kind: 'rust',
+    title: 'Add the rust',
+    wearPaints: ['rust'],
+    tips: [
+      'Start with thin dark rust in the recesses and around rivets.',
+      'Stipple the middle rust colour inside it, then a few tiny dots of fresh rust.',
+      'Pull a little thinned paint downwards, as if rain had washed it off.',
+    ],
+  },
+].map((step, n) => ({ ...finishedMetal, ...step, wear: n + 1, wearMark: n + 1 }))
 
 const glowSteps = [
   {
@@ -258,12 +372,13 @@ const glowSteps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints) {
+export function setupPaintGuide({ zoneControls, glow, edges, recess, weathering, sky, parts, paints, onFocus }) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
   const nextButton = document.querySelector('#guide-next')
   const outlineBox = document.querySelector('#guide-outline')
+  const byPartBox = document.querySelector('#guide-by-part') // one named part at a time
   const doneButton = document.querySelector('#guide-done')
   const done = new Set() // the keys of the steps you have ticked
   const compareButton = document.querySelector('#guide-compare')
@@ -289,24 +404,35 @@ export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints
 
   // Works out which steps this model needs.
   function listSteps() {
-    const metals = parts.usedMetals()
     // Paint one kind of surface at a time.
-    const inUse = zoneControls.getMaterials(metals).map(({ surface }) => surface)
-    const order = surfaceIds.filter((id) => inUse.includes(id))
-    const paintSteps = order.flatMap((id) =>
-      surfaceSteps[id].map((step) => ({
-        ...step,
-        surface: id,
-        group: surfaces[id].label,
-        key: `${id}: ${step.title}`,
-        title: order.length > 1 ? `${surfaces[id].label}. ${step.title}` : step.title,
-      })),
-    )
+    function listPaintSteps(metals, part) {
+      const inUse = zoneControls.getMaterials(metals).map(({ surface }) => surface)
+      const order = surfaceIds.filter((id) => inUse.includes(id))
+      return order.flatMap((id) =>
+        (id === 'metal' && sky.isOn() ? skySteps : surfaceSteps[id]).map((step) => {
+          const title = order.length > 1 ? `${surfaces[id].label}. ${step.title}` : step.title
+          return {
+            ...step,
+            surface: id,
+            metals,
+            focus: part?.id,
+            group: part?.name ?? surfaces[id].label,
+            key: `${part ? `${part.name}, ` : ''}${id}: ${step.title}`,
+            title: part ? `${part.name}. ${title}` : title,
+          }
+        }),
+      )
+    }
+    const named = byPartBox.checked ? parts.listNamed() : []
+    const paintSteps = named.length > 0
+      ? named.flatMap((part) => listPaintSteps(part.metals, part))
+      : listPaintSteps(parts.usedMetals())
     const label = (list, group) => list.map((step) => ({ ...step, group, key: `${group}: ${step.title}` }))
     return [
       ...paintSteps,
       ...(recess.isOn() ? label([recessStep], 'Recesses') : []),
-      ...(edges.isOn() ? label([edgeStep], 'Edges') : []),
+      ...(edges.isOn() ? label(edges.hasStages() ? stagedEdgeSteps : [edgeStep], 'Edges') : []),
+      ...label(wearSteps.filter(({ kind }) => weathering.isOn(kind)), 'Weathering'),
       ...(glow.isOn() ? label(glowSteps, 'Glow') : []),
     ]
   }
@@ -320,17 +446,32 @@ export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints
     }))
   }
 
+  // The seven sky and earth colours, one for each metal in use.
+  function getSkyPaints(number, metals) {
+    const used = zoneControls.getMaterials(metals).filter(({ surface }) => surface === 'metal')
+    return used.map(({ name, colors }) => ({
+      name: used.length > 1 ? `${name} ${SKY_ZONES[number].toLowerCase()}` : SKY_ZONES[number],
+      color: sky.getColors(colors)[number],
+    }))
+  }
+
+  function getWearPaints(kind, metals) {
+    if (kind === 'rust') return RUST_COLORS
+    return zoneControls.getPaints(kind === 'dark' ? 0 : 3, metals, 'metal')
+  }
+
   // The colours for a step: each paint, then the mixes for its blends.
   function listColors(step) {
-    const metals = parts.usedMetals()
-    const zonePaints = (number) => zoneControls.getPaints(number, metals, step.surface)
+    const metals = step.metals ?? parts.usedMetals()
+    const zonePaints = (number) => (step.sky ? getSkyPaints(number, metals) : zoneControls.getPaints(number, metals, step.surface))
     const recessPaints = step.recessPaint ? listRecessPaints() : []
-    const wanted = [...recessPaints, ...step.paints.flatMap(zonePaints), ...(step.glowPaints ?? []).flatMap(glow.getPaints)]
+    const wearPaints = (step.wearPaints ?? []).flatMap((kind) => getWearPaints(kind, metals))
+    const wanted = [...recessPaints, ...wearPaints, ...[...step.paints, ...(step.skyPaints ?? [])].flatMap(zonePaints), ...(step.glowPaints ?? []).flatMap(glow.getPaints)]
     const colors = wanted.map(({ name, color }) => {
       const recipe = paints.getRecipe(color) // from the list of paints you own
       return { name, color, text: `${name} ${color}${recipe ? ` → ${recipe.text} (${recipe.quality})` : ''}` }
     })
-    for (const [darker, lighter] of step.mixes ?? []) {
+    for (const [darker, lighter] of step.mixes ?? step.skyMixes ?? []) {
       // Use the colours your own paints really give, if you have any.
       const [from, to] = [darker, lighter].map((number) =>
         zonePaints(number).map(({ name, color }) => ({ name: name.toLowerCase(), color: paints.getRecipe(color)?.color ?? color })),
@@ -380,16 +521,18 @@ export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints
     backButton.disabled = current === 0
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
     doneButton.textContent = done.has(step.key) ? 'Mark as not done' : 'Mark step done'
-    outlineBox.disabled = !step.outline
+    outlineBox.disabled = !step.outline && !step.outline7 && !step.wearMark
     if (comparing) showFinished()
     else applyStep(step)
   }
 
   // The look of the model at the end of the guide.
   function showFinished() {
+    onFocus(-1)
     zoneControls.showStage(Object.fromEntries(surfaceIds.map((id) => [id, finished])))
     recess.showStage(true)
     edges.showStage(true)
+    weathering.showStage(3)
     glow.showStage({ layers: 4, blended: true })
   }
 
@@ -405,26 +548,30 @@ export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints
   // Shows the model as it should look after this step.
   function applyStep(step, showOutline = outlineBox.checked) {
     // Surfaces before this one are finished. Surfaces after it have only their base coat.
+    onFocus(step.focus ?? -1)
     const now = step.surface ? surfaceIds.indexOf(step.surface) : surfaceIds.length
     zoneControls.showStage(
       Object.fromEntries(
         surfaceIds.map((id, index) => {
           if (index < now) return [id, finished]
           if (index > now) return [id, { shows: surfaceSteps[id][0].shows }]
-          return [id, { ...step, outline: showOutline ? step.outline : [] }]
+          return [id, { ...step, outline: showOutline ? step.outline : [], outline7: showOutline ? step.outline7 : [] }]
         }),
       ),
     )
     recess.showStage(Boolean(step.recess), Boolean(step.recessPaint && showOutline))
-    edges.showStage(Boolean(step.edges))
+    edges.showStage(Boolean(step.edges), step.edgeStage)
+    weathering.showStage(step.wear ?? 0, showOutline ? step.wearMark : 0)
     glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
 
   // Back to the normal look: five flat zones, or your own blends.
   function showNormal() {
+    onFocus(-1)
     zoneControls.showStage(null)
     recess.showStage(true)
     edges.showStage(true)
+    weathering.showStage(3)
     glow.showStage(null)
   }
 
@@ -504,8 +651,9 @@ export function setupPaintGuide(zoneControls, glow, edges, recess, parts, paints
   })
   document.querySelector('#guide-close').addEventListener('click', close)
   outlineBox.addEventListener('change', update)
+  byPartBox.addEventListener('change', update)
   // Show the new paint colours if you change the recesses, edges or glow during the guide.
-  for (const menu of ['#recess-menu', '#edge-menu', '#glow-menu']) {
+  for (const menu of ['#sky-menu', '#recess-menu', '#edge-menu', '#wear-menu', '#glow-menu']) {
     document.querySelector(menu).addEventListener('change', update)
   }
 

@@ -32,7 +32,7 @@ function compare(mixed, wanted) {
 }
 
 // A window over the 3D view that shows your colours and mixes as if they were on a wet palette.
-export function setupWetPalette({ paints, guide, glow, recess, getMaterials, zoneName, findLabel }) {
+export function setupWetPalette({ getExtras, paints, guide, glow, recess, getMaterials, zoneName, findLabel }) {
   const get = (id) => document.querySelector(`#${id}`)
   const panel = get('wet-palette')
   const openButton = get('open-wet-palette')
@@ -87,6 +87,11 @@ export function setupWetPalette({ paints, guide, glow, recess, getMaterials, zon
       }
       return { name, items }
     })
+    // Sky and earth, and rust.
+    for (const { name, kind, colors } of getExtras()) {
+      const isNow = (n) => (kind === 'sky' ? step?.skyPaints?.includes(n) : step?.wearPaints?.includes('rust'))
+      groups.push({ name, items: colors.map((item, n) => makePuddle(`${name}|${n}`, item.name, `${name} ${item.name.toLowerCase()}`, item.color, isNow(n))) })
+    }
     if (glow.isOn()) {
       const items = [0, 1, 2, 3].flatMap((n) =>
         glow.getPaints(n).map(({ name, color }) => makePuddle(`glow|${name}`, name, name, color, step?.glowPaints?.includes(n))),

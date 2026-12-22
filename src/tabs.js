@@ -7,6 +7,7 @@ export function setupTabs({ onChange }) {
   const tabs = [...document.querySelectorAll('#tabs button')]
   const sections = [...document.querySelectorAll('#panel > fieldset')]
   const panel = document.querySelector('#panel')
+  const isSimple = () => document.body.classList.contains('simple')
 
   function choose(name) {
     for (const tab of tabs) {
@@ -14,7 +15,10 @@ export function setupTabs({ onChange }) {
       tab.setAttribute('aria-selected', chosen)
       tab.tabIndex = chosen ? 0 : -1
     }
-    for (const section of sections) section.hidden = section.dataset.tab !== name
+    for (const section of sections) {
+      // Simple mode has no tabs: it always shows the same few sections.
+      section.hidden = isSimple() ? section.dataset.simple === undefined : section.dataset.tab !== name
+    }
     panel.scrollTop = 0
     store(STORAGE_KEY, [name])
     onChange()
@@ -35,4 +39,9 @@ export function setupTabs({ onChange }) {
 
   const [saved] = readStored(STORAGE_KEY)
   choose(tabs.some(({ dataset }) => dataset.tab === saved) ? saved : tabs[0].dataset.tab)
+
+  return {
+    choose,
+    refresh: () => choose(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true').dataset.tab),
+  }
 }

@@ -4,6 +4,7 @@ const PAPER = '#dfe2e6' // a pale background saves ink, but white spots still sh
 
 export function setupPrintGuide({ guide, takePictures, getModelName, hasPaints }) {
   const button = document.querySelector('#print-guide')
+  const dialog = document.querySelector('#print-choice')
   const message = document.querySelector('#save-message')
 
   function make(tag, text = '', className = '') {
@@ -63,21 +64,37 @@ export function setupPrintGuide({ guide, takePictures, getModelName, hasPaints }
     return list
   }
 
-  function makeSheet() {
+  // Puts the front and back pictures side by side.
+  function makePictures(canvases, text) {
+    const pictures = make('div', '', 'print-pictures')
+    canvases.forEach((canvas, n) => {
+      const figure = document.createElement('figure')
+      figure.append(makePicture(canvas, canvases.length > 1 ? `${text}, ${n === 0 ? 'front' : 'back'}` : text))
+      if (canvases.length > 1) figure.append(make('figcaption', n === 0 ? 'Front' : 'Back'))
+      pictures.append(figure)
+    })
+    return pictures
+  }
+
+  function makeSheet(bothSides) {
+    const sides = bothSides ? [false, true] : [false] // true = seen from behind
     // The finished look comes first, because it decides how much empty space to cut off.
-    let box = null
+    let boxes = []
     let finished = null
     const cards = []
     const firstSeen = new Map() // which step first used each colour
     takePictures({ size: PICTURE_SIZE, background: PAPER }, (canvas) => {
       guide.eachStep((step, number, total) => {
-        const drawing = canvas()
         if (!step) {
-          const whole = copy(drawing, { x: 0, y: 0, width: drawing.width, height: drawing.height })
-          box = findModel(whole)
-          finished = makePicture(copy(whole, box), 'Finished look')
+          const wholes = sides.map((fromBehind) => {
+            const drawing = canvas({ fromBehind })
+            return copy(drawing, { x: 0, y: 0, width: drawing.width, height: drawing.height })
+          })
+          boxes = wholes.map(findModel)
+          finished = makePictures(wholes.map((whole, n) => copy(whole, boxes[n])), 'Finished look')
           return
         }
+        const drawings = sides.map((fromBehind, n) => copy(canvas({ fromBehind }), boxes[n]))
         const card = make('section', '', 'print-step')
         // Saves space: a colour from an earlier step does not need its recipe again.
         const colors = step.colors.map(({ name, color, text }) => {
@@ -90,7 +107,7 @@ export function setupPrintGuide({ guide, takePictures, getModelName, hasPaints }
         const tips = make('ul', '', 'print-tips')
         tips.append(...step.tips.map((tip) => make('li', tip)))
         words.append(makeColors(colors), tips)
-        card.append(make('h2', `☐ ${number} of ${total}. ${step.title}`), makePicture(copy(drawing, box), step.title), words)
+        card.append(make('h2', `☐ ${number} of ${total}. ${step.title}`), makePictures(drawings, step.title), words)
         cards.push(card)
       })
     })
@@ -111,7 +128,8 @@ export function setupPrintGuide({ guide, takePictures, getModelName, hasPaints }
     )
     top.append(words, finished)
     // A wide model needs its picture above the words. A tall one fits beside them.
-    const steps = make('main', '', box.width > box.height * 1.6 ? 'wide' : '')
+    const wide = boxes.reduce((sum, { width }) => sum + width, 0) > boxes[0].height * 1.6
+    const steps = make('main', '', wide ? 'wide' : '')
     steps.append(...cards)
     sheet.append(top, steps)
     return sheet
@@ -124,12 +142,17 @@ export function setupPrintGuide({ guide, takePictures, getModelName, hasPaints }
     button.disabled = false
   }
 
-  button.addEventListener('click', async () => {
+  button.addEventListener('click', () => {
+    dialog.returnValue = ''
+    dialog.showModal()
+  })
+  dialog.addEventListener('close', async () => {
+    if (dialog.returnValue !== 'print') return
     button.disabled = true
     message.textContent = 'Making your guide…'
     await new Promise((resolve) => setTimeout(resolve, 50)) // let the message appear first
     try {
-      const sheet = makeSheet()
+      const sheet = makeSheet(document.querySelector('#print-both').checked)
       document.body.append(sheet)
       await Promise.all([...sheet.querySelectorAll('img')].map((picture) => picture.decode()))
       document.body.classList.add('printing')

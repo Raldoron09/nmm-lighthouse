@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { EXTRAS_LAYER, setupEdges } from './edges.js'
+import { setupCompareLights } from './compareLights.js'
+import { setupEdges } from './edges.js'
 import { setupGlow } from './glow.js'
+import { setupKit } from './kit.js'
+import { EXTRAS_LAYER } from './layers.js'
 import { setupModelDrop } from './modelDrop.js'
 import { setupGreyView } from './greyView.js'
 import { createNmmMaterial } from './nmmMaterial.js'
@@ -9,6 +12,7 @@ import { setupPaintGuide } from './paintGuide.js'
 import { setupPaintRack } from './paintRack.js'
 import { setupPaints } from './paints.js'
 import { setupPaintSearch } from './paintSearch.js'
+import { setupPhotoCompare } from './photoCompare.js'
 import { onPalettesChanged } from './paletteLibrary.js'
 import { setupPaletteEditor } from './paletteEditor.js'
 import { setupParts } from './parts.js'
@@ -17,6 +21,10 @@ import { setupPrintGuide } from './printGuide.js'
 import { setupProject } from './project.js'
 import { setupRecess } from './recess.js'
 import { setupSections } from './sections.js'
+import { setupSimpleMode } from './simpleMode.js'
+import { setupSkyEarth, SKY_ZONES } from './skyEarth.js'
+import { setupTour } from './tour.js'
+import { RUST_COLORS, setupWeathering } from './weathering.js'
 import { setupAutosave } from './autosave.js'
 import { setupHistory } from './history.js'
 import { setupPaintingMode } from './paintingMode.js'
@@ -43,16 +51,21 @@ const material = createNmmMaterial()
 const shapes = createShapes(material)
 scene.add(shapes)
 
-let model = null // your own STL model, once you load one
+let model = null // your own STL model, once you load one. Several files together form a group
+let pieces = [] // the shapes in it: one for each file
+let modelFile = null // its name and fingerprint
 let lightLock = null // while the light is locked: your viewpoint at that moment
 let viewSize = { width: 9, height: 3.5 } // space needed by whatever is on screen
+
+const ORIGIN = new THREE.Vector3()
 
 // Three.js runs this just before it draws each shape.
 function preparePaint(_renderer, _scene, _camera, _geometry, currentMaterial) {
   const shape = this.userData.owner ?? this // edge highlights follow the shape they sit on
-  const { eyePosition, paintMatrix } = material.uniforms
+  const { eyePosition, paintMatrix, roomCentre } = material.uniforms
   eyePosition.value.copy(lightLock ?? camera.position)
   paintMatrix.value.copy(lightLock ? shape.userData.lockedMatrix : shape.matrixWorld)
+  roomCentre.value.copy(shape.userData.roomCentre ?? ORIGIN)
   currentMaterial.uniformsNeedUpdate = true // all shapes share one material, so send the new values
 }
 for (const shape of shapes.children) shape.onBeforeRender = preparePaint
@@ -60,6 +73,8 @@ for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 let glow = null // the OSL tool, set up near the end of this file
 let recess = null // recess shading, also set up later
 let guide = null // the painting guide, also set up later
+let weathering = null // and scratches, chips and rust
+let kit = null // and the tools for models made of several files
 
 let changing = false // true while a project loads, so we draw once instead of many times
 
@@ -67,7 +82,18 @@ function render() {
   if (changing) return
   glow?.update()
   recess?.update()
+  weathering?.update()
+  kit?.showTools(true)
+  material.uniforms.focusBackground.value.copy(scene.background)
   renderer.render(scene, camera)
+}
+
+// While you name parts, or the guide shows one named part, everything else fades.
+const focus = { tool: -1, guide: -1 }
+function setFocus(who, label) {
+  focus[who] = label
+  material.uniforms.focusLabel.value = focus.tool >= 0 ? focus.tool : focus.guide
+  render()
 }
 
 // --- Rotating the view ---
@@ -152,7 +178,7 @@ canvas.addEventListener('pointerdown', (event) => {
   drag = null
   // Ctrl, Shift or Cmd + drag slides the view, so leave those to OrbitControls.
   const slidesView = event.ctrlKey || event.shiftKey || event.metaKey
-  if (viewLocked || glow?.isPlacing() || selectedShapes.length === 0 || event.button !== 0 || !event.isPrimary || slidesView) return
+  if (viewLocked || glow?.isPlacing() || kit?.isGrabbing() || selectedShapes.length === 0 || event.button !== 0 || !event.isPrimary || slidesView) return
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
   canvas.setPointerCapture(event.pointerId) // keep going if the mouse leaves the view
 })
@@ -206,12 +232,25 @@ for (const button of viewButtons) {
 // --- Locking the light onto the model ---
 const lockLightButton = document.querySelector('#lock-light')
 
-function setLightLocked(locked) {
-  // Remember where you are looking from, and how each shape is turned right now.
+function rememberTurns() {
   scene.updateMatrixWorld()
-  for (const mesh of [...shapes.children, model]) {
+  for (const mesh of [...shapes.children, model, ...pieces]) {
     if (mesh) mesh.userData.lockedMatrix = mesh.matrixWorld.clone()
   }
+}
+
+// When you move one part of a kit while the light is locked, its paint moves along.
+function kitMoved() {
+  if (!lightLock || pieces.length < 2) return
+  for (const piece of pieces) {
+    piece.updateMatrix()
+    piece.userData.lockedMatrix.multiplyMatrices(model.userData.lockedMatrix, piece.matrix)
+  }
+}
+
+function setLightLocked(locked) {
+  // Remember where you are looking from, and how each shape is turned right now.
+  rememberTurns()
   lightLock = locked ? camera.position.clone() : null
 
   lightSide.disabled = locked
@@ -222,8 +261,9 @@ function setLightLocked(locked) {
 }
 
 // --- Saving and loading your view, for project files ---
-const allMeshes = () => (model ? [model] : shapes.children)
-const eachTurn = (getTurn) => Object.fromEntries(allMeshes().map((mesh) => [mesh.name, getTurn(mesh).toArray()]))
+const allMeshes = () => (model ? pieces : shapes.children)
+const getTurning = () => (model ? [model] : shapes.children) // a kit turns as one
+const eachTurn = (getTurn) => Object.fromEntries(getTurning().map((mesh) => [mesh.name, getTurn(mesh).toArray()]))
 
 const view = {
   save: () => ({
@@ -238,7 +278,7 @@ const view = {
   }),
   load(saved) {
     const turnAll = (turns) => {
-      for (const mesh of allMeshes()) mesh.quaternion.fromArray(turns[mesh.name]).normalize()
+      for (const mesh of getTurning()) mesh.quaternion.fromArray(turns[mesh.name]).normalize()
     }
     setLocked(false)
     setLightLocked(false)
@@ -259,15 +299,43 @@ const view = {
 const PNG_LONG_SIDE = 2400 // pixels
 const saveMessage = document.querySelector('#save-message')
 
+// Draws the model without beads, handles or other tools.
+function drawPicture() {
+  glow.update()
+  recess.update()
+  weathering.update()
+  glow.hideBeads()
+  kit.showTools(false)
+  material.uniforms.focusBackground.value.copy(scene.background)
+  renderer.render(scene, camera)
+}
+
+// Draws the opposite side. If the light is not locked, it is locked for this picture only,
+// so both sides belong to one paint job.
+function drawFromBehind() {
+  const [place, turn, oldLock] = [camera.position.clone(), camera.quaternion.clone(), lightLock]
+  if (!lightLock) {
+    rememberTurns()
+    lightLock = place.clone()
+  }
+  const away = place.clone().sub(controls.target)
+  const isAbove = Math.hypot(away.x, away.z) < away.length() * 0.3
+  camera.position.copy(controls.target).add(away.multiply(new THREE.Vector3(-1, isAbove ? -1 : 1, -1)))
+  camera.lookAt(controls.target)
+  camera.updateMatrixWorld()
+  drawPicture()
+  camera.position.copy(place)
+  camera.quaternion.copy(turn)
+  camera.updateMatrixWorld()
+  lightLock = oldLock
+}
+
 function savePng() {
   // Draw one large picture, copy it, then go back to the normal size.
   const longSide = Math.max(stage.clientWidth, stage.clientHeight)
   renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), PNG_LONG_SIDE / longSide))
   parts.hideHighlight()
-  glow.update()
-  recess.update()
-  glow.hideBeads()
-  renderer.render(scene, camera)
+  drawPicture()
   canvas.toBlob((blob) => {
     if (!blob) {
       saveMessage.textContent = 'Could not save the picture.'
@@ -287,21 +355,19 @@ function savePng() {
 
 // Draws several large pictures of the current view, for the printed guide.
 // "work" gets a function that draws the model as it is at that moment.
-function takePictures({ size, background }, work) {
+function takePictures({ size, background, grey = false }, work) {
   const oldBackground = scene.background
   const { greyView } = material.uniforms
   const wasGrey = greyView.value
   parts.hideHighlight()
   renderer.setPixelRatio(size / Math.max(stage.clientWidth, stage.clientHeight))
   scene.background = new THREE.Color(background)
-  greyView.value = false // the paper needs the real colours
+  greyView.value = grey
   changing = true // do not also draw on screen after every change
   try {
-    work(() => {
-      glow.update()
-      recess.update()
-      glow.hideBeads()
-      renderer.render(scene, camera)
+    work(({ fromBehind = false } = {}) => {
+      if (fromBehind) drawFromBehind()
+      else drawPicture()
       return canvas
     })
   } finally {
@@ -313,7 +379,7 @@ function takePictures({ size, background }, work) {
 }
 
 // --- Swapping between your model and the example shapes ---
-function showOnly(showingModel) {
+function showOnly(showingModel, keptWork) {
   shapes.visible = !showingModel
   viewSize = showingModel ? { width: 3.1, height: 3.1 } : { width: 9, height: 3.5 }
   for (const box of shapeMenu.querySelectorAll('input')) {
@@ -325,7 +391,10 @@ function showOnly(showingModel) {
   resize()
   resetView()
   glow.modelChanged()
-  parts.modelChanged()
+  parts.modelChanged(Boolean(keptWork))
+  kit.modelChanged()
+  if (keptWork) kit.handOut(keptWork, pieces.length === 1)
+  kit.refresh()
   guide.setDone([]) // a new model starts with no ticks
   materialsChanged()
   project.modelChanged()
@@ -341,22 +410,47 @@ function finishWork() {
 
 function removeModel() {
   if (!model) return
-  edges.detach(model)
   scene.remove(model)
-  model.geometry.dispose() // free the graphics memory
+  for (const piece of pieces) {
+    edges.detach(piece)
+    piece.geometry.dispose() // free the graphics memory
+  }
   model = null
+  pieces = []
 }
 
-function showModel(geometry, edgeGeometry, file) {
+// "keepWork" is true when you add or remove one file: the others keep their colours and places.
+function showModel(loaded, keepWork) {
   finishWork()
+  const keptWork = keepWork ? kit.collect() : null
   removeModel()
-  model = new THREE.Mesh(geometry, material)
+  pieces = loaded.pieces.map(({ geometry, file, key, home, scale }) => {
+    const piece = new THREE.Mesh(geometry, material)
+    piece.name = `piece-${key}`
+    piece.position.copy(home)
+    Object.assign(piece.userData, {
+      file,
+      key,
+      home,
+      scale,
+      title: file.name.replace(/\.stl$/i, ''),
+      // The whole kit stands in one pretend room, so all its parts reflect the same surroundings.
+      roomCentre: home.clone().negate(),
+    })
+    piece.onBeforeRender = preparePaint
+    return piece
+  })
+  if (pieces.length === 1) {
+    model = pieces[0]
+  } else {
+    model = new THREE.Group()
+    model.add(...pieces)
+  }
   model.name = 'model'
-  model.userData.file = file // its name and fingerprint, for project files
-  model.onBeforeRender = preparePaint
+  modelFile = { name: loaded.name, fingerprint: loaded.fingerprint } // for project files
   scene.add(model)
-  edges.attach(model, edgeGeometry)
-  showOnly(true)
+  loaded.pieces.forEach(({ edges: edgeGeometry }, n) => edges.attach(pieces[n], edgeGeometry))
+  showOnly(true, keptWork)
 }
 
 function showExamples() {
@@ -369,17 +463,21 @@ function showExamples() {
 const lightSide = document.querySelector('#light-side')
 const lightHeight = document.querySelector('#light-height')
 
-function updateLight() {
-  const side = THREE.MathUtils.degToRad(lightSide.valueAsNumber)
-  const height = THREE.MathUtils.degToRad(lightHeight.valueAsNumber)
-
-  // Turn the two angles into an arrow that points towards the light.
+// Turns two angles into an arrow that points towards the light.
+function pointLight(angles) {
+  const side = THREE.MathUtils.degToRad(angles.side)
+  const height = THREE.MathUtils.degToRad(angles.height)
   material.uniforms.lightDirection.value.set(
     Math.sin(side) * Math.cos(height),
     Math.sin(height),
     Math.cos(side) * Math.cos(height),
   )
+}
 
+const getLight = () => ({ side: lightSide.valueAsNumber, height: lightHeight.valueAsNumber })
+
+function updateLight() {
+  pointLight(getLight())
   document.querySelector('#light-side-value').value = `${lightSide.value}°`
   document.querySelector('#light-height-value').value = `${lightHeight.value}°`
   render()
@@ -397,7 +495,8 @@ shapeMenu.addEventListener('change', updateSelection)
 resize()
 updateLight()
 updateSelection()
-const zoneControls = setupZoneControls(material, render)
+const sky = setupSkyEarth({ material, render, onChange: () => paints.refresh() })
+const zoneControls = setupZoneControls(material, render, sky)
 const edges = setupEdges({ material, preparePaint, render })
 for (const shape of shapes.children) {
   if (shape.geometry.index) shape.geometry = shape.geometry.toNonIndexed()
@@ -406,7 +505,16 @@ for (const shape of shapes.children) {
   edges.attach(shape, edgeGeometry)
 }
 edges.refresh()
-recess = setupRecess({ material, renderer, scene, camera, render })
+recess = setupRecess({ material, renderer, scene, camera, render, isNeeded: () => weathering?.needsRecess() })
+weathering = setupWeathering({
+  material,
+  renderer,
+  scene,
+  camera,
+  render,
+  getEdgeLines: () => edges.getLines().filter(({ userData }) => userData.owner.visible && (model ? pieces.includes(userData.owner) : true)),
+  onChange: () => paints.refresh(),
+})
 const pickTriangle = createPicker(renderer, scene, camera)
 glow = setupGlow({
   material,
@@ -418,7 +526,9 @@ glow = setupGlow({
   getMeshes: allMeshes,
   onPlacing: (placing) => {
     controls.enabled = !placing && !viewLocked
-    if (placing) parts.stop() // one click tool at a time
+    if (!placing) return
+    parts.stop() // one click tool at a time
+    kit?.stop()
   },
   onChange: () => guide?.refresh(),
   render,
@@ -432,20 +542,57 @@ const parts = setupParts({
   getMeshes: allMeshes,
   getEveryMesh: () => [...shapes.children, ...(model ? [model] : [])],
   isBusy: () => glow.isPlacing(),
-  onStart: () => glow.stopPlacing(),
+  onStart: () => {
+    glow.stopPlacing()
+    kit.stop()
+  },
+  onFocus: (label) => setFocus('tool', label),
   onChange: () => {
     materialsChanged()
     render()
   },
 })
 
+kit = setupKit({
+  scene,
+  camera,
+  canvas,
+  render,
+  parts,
+  getPieces: () => pieces,
+  onDragging: (dragging) => (controls.enabled = !dragging && !viewLocked && !glow.isPlacing()),
+  onStart: () => {
+    glow.stopPlacing()
+    parts.stop()
+  },
+  onMoved: kitMoved,
+  onResize: (size) => {
+    viewSize = size ?? { width: 3.1, height: 3.1 }
+    resize()
+  },
+  onChange: () => guide.refresh(),
+})
+
 // The palettes on screen now, for the paint list and the contrast check.
 const getMaterials = () => zoneControls.getMaterials(parts.usedMetals())
 const { zoneName } = zoneControls
-const paints = setupPaints({ getMaterials, zoneName, onChange: () => guide.refresh() })
+// Colours that are not in any palette: sky, ground and rust.
+const getExtras = () => [
+  ...(sky.isOn()
+    ? getMaterials()
+        .filter(({ surface }) => surface === 'metal')
+        .map(({ name, colors }) => ({
+          kind: 'sky',
+          name: `${name}: sky and earth`,
+          colors: sky.getColors(colors).map((color, n) => ({ name: SKY_ZONES[n], color })),
+        }))
+    : []),
+  ...(weathering.isOn('rust') ? [{ kind: 'rust', name: 'Rust', colors: RUST_COLORS }] : []),
+]
+const paints = setupPaints({ getMaterials, getExtras, zoneName, onChange: () => guide.refresh() })
 setupPaintSearch(paints)
 const greyView = setupGreyView({ material, getMaterials, zoneName, render })
-guide = setupPaintGuide(zoneControls, glow, edges, recess, parts, paints)
+guide = setupPaintGuide({ zoneControls, glow, edges, recess, weathering, sky, parts, paints, onFocus: (label) => setFocus('guide', label) })
 
 function materialsChanged() {
   if (changing) return
@@ -457,23 +604,46 @@ document.querySelector('#palette-menu').addEventListener('change', materialsChan
 onPalettesChanged(materialsChanged)
 const paletteEditor = setupPaletteEditor({ zoneControls, parts })
 const { findLabel } = setupPaintRack({ paints, zoneName, showPalette: paletteEditor.show })
-const wetPalette = setupWetPalette({ paints, guide, glow, recess, getMaterials, zoneName, findLabel })
+const wetPalette = setupWetPalette({ getExtras, paints, guide, glow, recess, getMaterials, zoneName, findLabel })
 setupPrintGuide({
   guide,
   takePictures,
-  getModelName: () => model?.userData.file.name.replace(/\.stl$/i, '') ?? 'example shapes',
+  getModelName: () => (model ? modelFile.name.replace(/\.stl$/i, '').replace(/:.*/, '') : 'example shapes'),
   hasPaints: paints.hasPaints,
 })
 const sections = setupSections()
-setupTabs({ onChange: sections.refresh })
+const tabs = setupTabs({ onChange: sections.refresh })
+const simpleMode = setupSimpleMode({
+  onChange: () => {
+    parts.stop()
+    kit.stop()
+    tabs.refresh()
+  },
+})
+simpleMode.start()
+setupPhotoCompare({ takePictures })
+setupCompareLights({
+  takePictures,
+  pointLight,
+  getLight,
+  isLocked: () => lightLock !== null,
+  setLight({ side, height }) {
+    lightSide.value = side
+    lightHeight.value = height
+    updateLight()
+    history.checkSoon()
+  },
+})
 materialsChanged()
 const project = setupProject({
   getMeshes: allMeshes,
-  getModelFile: () => model?.userData.file ?? null,
+  getTurning,
+  getModelFile: () => (model ? modelFile : null),
   view,
   zoneControls,
   glow,
   parts,
+  kit,
   paints,
   guide,
   changeTogether(change) {
@@ -504,5 +674,13 @@ const autosave = setupAutosave({
 history.modelChanged()
 autosave.modelChanged()
 setupShortcuts({ guide, wetPalette, paintingMode: setupPaintingMode({ guide }), history, isPlacingGlow: glow.isPlacing })
-setupModelDrop(stage, showModel, showExamples)
+const modelDrop = setupModelDrop({ stage, showModel, showExamples, getSelectedPiece: kit.getSelected })
+
+// The practice model comes with the app, so this works without the internet.
+async function loadPractice() {
+  const answer = await fetch('/practice-bust.stl')
+  if (answer.ok) modelDrop.open([new File([await answer.blob()], 'practice-bust.stl')])
+}
+document.querySelector('#load-practice').addEventListener('click', loadPractice)
+setupTour({ chooseTab: tabs.choose, simpleMode, loadPractice }).startIfNew()
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size

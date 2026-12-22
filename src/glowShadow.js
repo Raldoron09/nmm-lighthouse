@@ -34,7 +34,7 @@ export function createGlowShadow(renderer, scene) {
     texture: target.texture,
     // Only does the work again if the glow or a shape has moved.
     update(position, meshes) {
-      const state = [position.toArray(), ...meshes.map((m) => [m.id, ...m.matrixWorld.elements])].join()
+      const state = [position.toArray(), ...meshes.map((m) => [m.id, m.visible, ...m.matrixWorld.elements])].join()
       if (state === lastState) return
       lastState = state
 

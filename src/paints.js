@@ -27,7 +27,7 @@ export function cleanMix(mix) {
 }
 
 // Keeps a list of the paints you own and finds the best one, or a mix, for a colour.
-export function setupPaints({ getMaterials, zoneName, onChange }) {
+export function setupPaints({ getMaterials, getExtras, zoneName, onChange }) {
   const nameBox = document.querySelector('#paint-name')
   const colorBox = document.querySelector('#paint-color')
   const listBox = document.querySelector('#paint-list')
@@ -119,6 +119,19 @@ export function setupPaints({ getMaterials, zoneName, onChange }) {
         const text = document.createElement('span')
         text.textContent = `${zoneName(number, surface)}: ${recipe.text} (${recipe.quality})`
         row.append(makeSwatch(colors[number]), makeSwatch(recipe.color), text)
+        matches.append(row)
+      }
+    }
+    for (const { name, colors } of getExtras()) {
+      const heading = document.createElement('h3')
+      heading.textContent = name
+      matches.append(heading)
+      for (const { name: zone, color } of colors) {
+        const recipe = getRecipe(color)
+        const row = document.createElement('div')
+        const text = document.createElement('span')
+        text.textContent = `${zone}: ${recipe.text} (${recipe.quality})`
+        row.append(makeSwatch(color), makeSwatch(recipe.color), text)
         matches.append(row)
       }
     }

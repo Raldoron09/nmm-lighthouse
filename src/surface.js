@@ -6,6 +6,9 @@ const EDGE_ANGLE = 35 // edges sharper than this get an edge highlight
 const FLAT_ANGLE = 0.7 // faces this close in direction belong to one flat area
 const FLAT_SHARE = 0.001 // a flat area counts as "large" above this share of the model
 const SHORTEST_EDGE_LINE = 0.12 // joined edges shorter than this are left out, to avoid clutter
+const CORNER_ARM = 0.06 // how far to follow each edge from a point to see if it bends there
+const CORNER_GAP = 0.02 // corners closer together than this count as one
+const CORNER_ANGLE = 130 // a bend sharper than this is a corner
 
 const cosine = (degrees) => Math.cos(THREE.MathUtils.degToRad(degrees))
 
@@ -45,6 +48,7 @@ function weld(points) {
 export function prepareParts(geometry, surface) {
   const count = geometry.attributes.position.count
   geometry.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(count), 1))
+  geometry.setAttribute('label', new THREE.BufferAttribute(new Uint8Array(count), 1)) // which named part
   geometry.userData.surface = surface
 }
 
@@ -206,16 +210,70 @@ export function analyseSurface(points) {
       const line = find(ids[edge.from])
       lengths.set(line, (lengths.get(line) ?? 0) + size(edge))
     }
-    return makeRibbons(found.filter((edge) => lengths.get(find(ids[edge.from])) >= SHORTEST_EDGE_LINE))
+    const edges = found.filter((edge) => lengths.get(find(ids[edge.from])) >= SHORTEST_EDGE_LINE)
+    return makeRibbons(edges, findCorners(edges))
   }
 
-  // Each edge becomes a flat ribbon of two triangles. The shader gives it its width.
-  function makeRibbons(edges) {
-    const position = new Float32Array(edges.length * 12)
-    const other = new Float32Array(edges.length * 12)
-    const outward = new Float32Array(edges.length * 12)
-    const side = new Float32Array(edges.length * 4)
-    const index = new Uint32Array(edges.length * 6)
+  // Finds the points where edges meet or bend sharply. They catch the most light.
+  function findCorners(edges) {
+    const touching = new Map() // point -> the edges that end there
+    const add = (id, edge) => (touching.get(id) ?? touching.set(id, []).get(id)).push(edge)
+    for (const edge of edges) {
+      add(ids[edge.from], edge)
+      add(ids[edge.to], edge)
+    }
+    const place = (corner, to) => to.fromArray(points, corner * 3)
+    const [origin, here] = [new THREE.Vector3(), new THREE.Vector3()]
+
+    // Follow one edge a little way, so tiny zigzags do not count as corners.
+    function follow(id, edge) {
+      let at = id
+      let far = 0
+      for (let step = 0; step < 60; step++) {
+        const end = ids[edge.from] === at ? edge.to : edge.from
+        place(end, here)
+        far = here.distanceTo(origin)
+        at = ids[end]
+        const others = touching.get(at)
+        if (far >= CORNER_ARM || others.length !== 2) break
+        edge = others[0] === edge ? others[1] : others[0]
+      }
+      return far >= CORNER_ARM / 2 ? here.clone().sub(origin).normalize() : null
+    }
+
+    const bend = cosine(CORNER_ANGLE)
+    const taken = new Set() // leaves some room between corners
+    const corners = []
+    for (const [id, list] of touching) {
+      if (list.length < 2 || list.length > 8) continue
+      const [first] = list
+      const corner = ids[first.from] === id ? first.from : first.to
+      place(corner, origin)
+      const arms = list.map((edge) => follow(id, edge)).filter(Boolean)
+      const isCorner = arms.some((arm, n) => arms.slice(n + 1).some((other) => arm.dot(other) > bend))
+      if (!isCorner) continue
+      const cell = origin.toArray().map((value) => Math.round(value / CORNER_GAP))
+      const near = []
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) near.push([cell[0] + x, cell[1] + y, cell[2] + z].join())
+      if (near.some((key) => taken.has(key))) continue
+      taken.add(cell.join())
+      corners.push({ corner, edges: list })
+    }
+    return corners
+  }
+
+  // Each edge becomes a flat ribbon of two triangles, and each corner a small square.
+  // The shader gives them their width.
+  function makeRibbons(edges, corners) {
+    const count = edges.length + corners.length
+    const position = new Float32Array(count * 12)
+    const other = new Float32Array(count * 12)
+    const outward = new Float32Array(count * 12)
+    const side = new Float32Array(count * 4)
+    const dotSide = new Float32Array(count * 4) // 0 for edges
+    // "side" flips halfway, because each end looks at the other. This one stays the same along the edge.
+    const place = Float32Array.from({ length: count * 4 }, (_, n) => (n % 2 === 0 ? 1 : -1))
+    const index = new Uint32Array(count * 6)
     edges.forEach(({ f, g, from, to }, e) => {
       for (let v = 0; v < 4; v++) {
         const [here, there] = v < 2 ? [from, to] : [to, from]
@@ -228,13 +286,30 @@ export function analyseSurface(points) {
       side.set([1, -1, -1, 1], e * 4)
       index.set([0, 1, 2, 2, 1, 3].map((n) => n + e * 4), e * 6)
     })
+    corners.forEach(({ corner, edges: list }, n) => {
+      const e = edges.length + n
+      const point = points.subarray(corner * 3, corner * 3 + 3)
+      const away = [0, 1, 2].map((k) => list.reduce((sum, { f, g }) => sum + direction[f * 3 + k] + direction[g * 3 + k], 0))
+      for (let v = 0; v < 4; v++) {
+        position.set(point, e * 12 + v * 3)
+        other.set(point, e * 12 + v * 3)
+        outward.set(away, e * 12 + v * 3)
+      }
+      side.set([1, -1, 1, -1], e * 4)
+      dotSide.set([1, 1, -1, -1], e * 4)
+      index.set([0, 1, 2, 2, 1, 3].map((k) => k + e * 4), e * 6)
+    })
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
     geometry.setAttribute('other', new THREE.BufferAttribute(other, 3))
     geometry.setAttribute('outward', new THREE.BufferAttribute(outward, 3))
     geometry.setAttribute('side', new THREE.BufferAttribute(side, 1))
-    geometry.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(edges.length * 4), 1))
-    geometry.userData.faces = Int32Array.from(edges, ({ f }) => f) // the triangle beside each edge
+    geometry.setAttribute('place', new THREE.BufferAttribute(place, 1))
+    geometry.setAttribute('dotSide', new THREE.BufferAttribute(dotSide, 1))
+    geometry.setAttribute('metal', new THREE.BufferAttribute(new Uint8Array(count * 4), 1))
+    geometry.setAttribute('label', new THREE.BufferAttribute(new Uint8Array(count * 4), 1))
+    // The triangle beside each edge or corner.
+    geometry.userData.faces = Int32Array.from([...edges.map(({ f }) => f), ...corners.map((item) => item.edges[0].f)])
     geometry.setIndex(new THREE.BufferAttribute(index, 1))
     return geometry
   }

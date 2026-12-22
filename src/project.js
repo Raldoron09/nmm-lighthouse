@@ -3,6 +3,8 @@ import { cleanMix } from './paints.js'
 import { cleanPalette, getPalette, isOwn, listPalettes, planPalettes } from './paletteLibrary.js'
 import { getRecessColor } from './recess.js'
 import { glowPalettes } from './palettes.js'
+import { getSkyColors } from './skyEarth.js'
+import { RUST_COLORS } from './weathering.js'
 
 const APP = 'nmm-lighthouse'
 const VERSION = 1
@@ -63,19 +65,45 @@ function unpackMetals(pairs, count, numbers) {
   return metals
 }
 
+// Reads the place, turn and visibility of every part of a kit.
+function readKit(kit, pieces) {
+  const { size } = kit ?? {}
+  if (size !== null) {
+    checkNumbers([size?.width, size?.height], 2)
+    check(size.width > 0.1 && size.height > 0.1)
+  }
+  return {
+    size: size && { width: size.width, height: size.height },
+    pieces: Object.fromEntries(
+      pieces.map(({ name }) => {
+        const { place, turn, shown } = kit.pieces?.[name] ?? {}
+        check(typeof shown === 'boolean')
+        return [name, { place: checkNumbers(place, 3), turn: checkDirection(turn, 4), shown }]
+      }),
+    ),
+  }
+}
+
+// Projects from before these settings existed do not have them.
+const NEWER = /^(recess-|sky-|wear-|edge-stages$|guide-by-part$)/
+function getOldValue(control) {
+  if (control.id === 'edge-stages') return false // older projects had one simple line
+  return isTickBox(control) ? control.defaultChecked : Number(control.defaultValue)
+}
+
 // ---------- Your own paint mixes ----------
 
 // Every colour that a project paints with, without repeats.
-function listColors(palettes, glows) {
+function listColors(palettes, glows, skyTint) {
   const glowColors = glows.flatMap(({ palette }) => glowPalettes.find(({ name }) => name === palette).colors)
-  return [...new Set([...palettes.flatMap(({ colors }) => [...colors, getRecessColor(colors[0])]), ...glowColors])]
+  return [...new Set([...palettes.flatMap(({ colors }) => [...colors, getRecessColor(colors[0]), ...getSkyColors(colors, skyTint)]), ...glowColors, ...RUST_COLORS.map(({ color }) => color)])]
 }
 
 // ---------- Sliders, tick boxes and palettes ----------
 
 const getControls = () => [
   ...document.querySelectorAll(
-    ['#light-side', '#light-height', '#zone-list input', '#recess-menu input', '#edge-menu input', '#glow-on', '#glow-shadows'].join(),
+    ['#light-side', '#light-height', '#zone-list input', '#sky-menu input', '#recess-menu input', '#edge-menu input', '#wear-menu input', '#glow-on', '#glow-shadows', '#guide-by-part'].join(),
   ),
 ]
 const isTickBox = (control) => control.type === 'checkbox'
@@ -95,7 +123,7 @@ function choosePalette(slot) {
 
 // ---------- The two buttons ----------
 
-export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, paints, guide, changeTogether, onLoaded }) {
+export function setupProject({ getMeshes, getTurning, getModelFile, view, zoneControls, glow, parts, kit, paints, guide, changeTogether, onLoaded }) {
   const picker = document.querySelector('#project-file')
   const message = document.querySelector('#project-message')
 
@@ -116,6 +144,8 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     const numbers = new Map(slots.map(({ slot }, index) => [slot + 1, index + 1])) // number here -> number in the file
 
     const glows = glow.save()
+    const names = parts.getNames()
+    const skyTint = document.querySelector('#sky-tint').valueAsNumber
 
     return {
       app: APP,
@@ -127,19 +157,21 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
         getControls().map((control) => [control.id, isTickBox(control) ? control.checked : control.valueAsNumber]),
       ),
       glows,
-      mixes: paints.saveMixes(listColors(slots.map(({ palette }) => palette), glows)),
+      mixes: paints.saveMixes(listColors(slots.map(({ palette }) => palette), glows, skyTint)),
+      kit: kit.save(),
+      names,
+      labels: names.length === 0 ? null : Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getLabels(mesh))])),
       view: view.save(),
       doneSteps: guide.getDone(),
       parts: Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getMetals(mesh).map((metal) => numbers.get(metal) ?? 0))])),
     }
-
   }
 
   function save() {
     const file = getModelFile()
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([JSON.stringify(getState())], { type: 'application/json' }))
-    const name = file ? file.name.replace(/\.stl$/i, '') : 'example-shapes'
+    const name = file ? file.name.replace(/\.stl$/i, '').replace(/:.*/, '') : 'example-shapes'
     link.download = `${name}-nmm-project-${Date.now()}.json` // the time keeps every name different
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000) // free the memory
@@ -166,17 +198,14 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       throw new Error(
         wanted.fingerprint === EXAMPLES
           ? 'This project uses the example shapes. Go back to them, then load the project again.'
-          : `This project belongs to ${wanted.name.slice(0, 200)}. Load that exact STL file first, then load the project again.`,
+          : `This project belongs to ${wanted.name.slice(0, 400)}. Load exactly that first, then load the project again.`,
       )
     }
 
     const meshes = getMeshes()
     const controls = getControls().map((control) => {
       let value = data.controls?.[control.id]
-      // Projects from before recess shading do not have these, so use the starting values.
-      if (value === undefined && control.id.startsWith('recess-')) {
-        value = isTickBox(control) ? control.defaultChecked : Number(control.defaultValue)
-      }
+      if (value === undefined && NEWER.test(control.id)) value = getOldValue(control)
       check(isTickBox(control) ? typeof value === 'boolean' : Number.isFinite(value))
       return [control, value]
     })
@@ -211,27 +240,41 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     check(Array.isArray(doneSteps) && doneSteps.length <= 200)
     check(doneSteps.every((key) => typeof key === 'string' && key.length <= 200))
 
+    const names = data.names ?? [] // older projects do not have this
+    check(Array.isArray(names) && names.length <= 255)
+    const nameNumbers = [0]
+    for (const item of names) {
+      check(Number.isInteger(item?.id) && item.id > 0 && item.id < 256 && nameNumbers[item.id] === undefined)
+      check(typeof item.name === 'string' && item.name.trim() && item.name.length <= 100)
+      nameNumbers[item.id] = item.id
+    }
+
     const { camera, target, turns, lightLock } = data.view ?? {}
+    const turning = getTurning()
+    const skyTint = controls.find(([control]) => control.id === 'sky-tint')[1]
     return {
       controls,
       plan,
       mainSlot,
       glows: data.glows,
       mixes,
-      colors: listColors(palettes, data.glows),
+      colors: listColors(palettes, data.glows, skyTint),
+      kit: kit.save() ? readKit(data.kit, meshes) : null, // only a kit of several files has places to read
+      names,
       doneSteps,
       view: {
         camera: checkDirection(camera, 3),
         target: checkNumbers(target, 3),
-        turns: checkTurns(turns, meshes),
+        turns: checkTurns(turns, turning),
         lightLock: lightLock && {
           eye: checkDirection(lightLock.eye, 3),
-          turns: checkTurns(lightLock.turns, meshes),
+          turns: checkTurns(lightLock.turns, turning),
         },
       },
       parts: meshes.map((mesh) => ({
         mesh,
         metals: unpackMetals(data.parts?.[mesh.name], mesh.geometry.attributes.metal.count / 3, numbers),
+        labels: names.length > 0 ? unpackMetals(data.labels?.[mesh.name], mesh.geometry.attributes.label.count / 3, nameNumbers) : null,
       })),
     }
   }
@@ -241,14 +284,15 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
     const project = readProject(keepView ? { ...data, view: view.save() } : data, keepView)
     changeTogether(() => {
       glow.stopPlacing()
-      if (!keepView) view.load(project.view) // first, because it also unlocks the light sliders
+      kit.load(project.kit) // first, because it decides how much room the view needs
+      if (!keepView) view.load(project.view) // before the controls, because it also unlocks the light sliders
       for (const [control, value] of project.controls) setControl(control, value)
       project.plan.apply() // adds the project's own palettes to yours, if you do not have them
       choosePalette(project.mainSlot)
       glow.load(project.glows)
       // Undo puts every mix back exactly. A project file only adds its own mixes to yours.
       paints.loadMixes(project.mixes, keepView ? project.colors : [])
-      parts.setMetals(project.parts)
+      parts.setMetals(project.parts, project.names)
       guide.setDone(project.doneSteps)
     })
   }

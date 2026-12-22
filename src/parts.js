@@ -5,7 +5,11 @@ import { surfaceIds, surfaces } from './palettes.js'
 
 // Lets you give parts of the model their own material: metal, leather, cloth or gem.
 // Every triangle has a "metal" number: 0 = the main palette, 1 = the first palette, and so on.
-export function setupParts({ scene, render, stage, canvas, pickTriangle, getMeshes, getEveryMesh, isBusy, onStart, onChange }) {
+// It also has a "label" number: which named part it belongs to, for example the helmet. 0 = none.
+const MAX_NAMES = 40
+const MAX_NAME_LENGTH = 40
+
+export function setupParts({ scene, render, stage, canvas, pickTriangle, getMeshes, getEveryMesh, isBusy, onStart, onChange, onFocus }) {
   const startButton = document.querySelector('#paint-parts')
   const options = document.querySelector('#parts-options')
   const metalMenu = document.querySelector('#part-metal')
@@ -14,6 +18,13 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
   const brushSlider = document.querySelector('#part-brush')
   const clearButton = document.querySelector('#parts-clear')
   const message = document.querySelector('#parts-message')
+
+  const targetMenu = document.querySelector('#part-target')
+  const nameMenu = document.querySelector('#part-name')
+  const newName = document.querySelector('#part-new-name')
+
+  let names = [] // for example { id: 1, name: 'Helmet' }
+  let usage = null // which metals each named part has. Worked out only when needed
 
   let active = false
   let press = null // where a click started, so a drag can still rotate the view
@@ -41,9 +52,34 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
   metalMenu.value = listPalettes().find(({ palette }) => palette.name === 'Gold').slot + 1
 
   const tool = () => toolMenu.querySelector('input:checked').value
+  const isNaming = () => targetMenu.querySelector('input:checked').value === 'label'
+
+  function buildNames(chosen = Number(nameMenu.value)) {
+    nameMenu.replaceChildren(new Option('No name (erase)', 0), ...names.map(({ id, name }) => new Option(name, id)))
+    nameMenu.value = names.some(({ id }) => id === chosen) ? chosen : 0
+  }
+  buildNames()
+
+  // Returns the number for a name, and makes one if it is new.
+  function addName(text) {
+    const name = text.trim().slice(0, MAX_NAME_LENGTH)
+    if (!name) return 0
+    const same = names.find((item) => item.name.toLowerCase() === name.toLowerCase())
+    if (same) return same.id
+    if (names.length >= MAX_NAMES) return 0
+    let id = 1
+    while (names.some((item) => item.id === id)) id++
+    names.push({ id, name })
+    return id
+  }
 
   function refresh() {
     options.hidden = !active
+    document.querySelector('#part-metal-row').hidden = isNaming()
+    document.querySelector('#part-name-row').hidden = !isNaming()
+    document.querySelector('#part-delete-name').disabled = nameMenu.value === '0'
+    // While you paint a name, fade everything that does not have it.
+    onFocus(active && isNaming() && nameMenu.value !== '0' ? Number(nameMenu.value) : -1)
     startButton.textContent = active ? 'Stop painting parts' : 'Paint parts'
     startButton.classList.toggle('locked', active)
     document.querySelector('#part-edge-row').hidden = tool() !== 'area'
@@ -120,19 +156,23 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
 
   // Sends new metal numbers to the graphics card, for the surface and its edge lines.
   function send(mesh) {
-    const metals = mesh.geometry.attributes.metal
-    metals.needsUpdate = true
-    for (const line of mesh.children) {
-      const lineMetals = line.geometry.attributes.metal
-      line.geometry.userData.faces.forEach((f, edge) => {
-        lineMetals.array.fill(metals.array[f * 3], edge * 4, edge * 4 + 4)
-      })
-      lineMetals.needsUpdate = true
+    usage = null
+    for (const kind of ['metal', 'label']) {
+      const numbers = mesh.geometry.attributes[kind]
+      numbers.needsUpdate = true
+      for (const line of mesh.children) {
+        const lineNumbers = line.geometry.attributes[kind]
+        line.geometry.userData.faces.forEach((f, edge) => {
+          lineNumbers.array.fill(numbers.array[f * 3], edge * 4, edge * 4 + 4)
+        })
+        lineNumbers.needsUpdate = true
+      }
     }
   }
 
-  function apply(mesh, faces, metal) {
-    const metals = mesh.geometry.attributes.metal.array
+  // Changes one kind of number, "metal" or "label", for a list of triangles.
+  function apply(mesh, faces, metal, kind = 'metal') {
+    const metals = mesh.geometry.attributes[kind].array
     let changed = false
     for (const f of faces) {
       if (metals[f * 3] === metal) continue
@@ -146,10 +186,43 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
 
   function clear() {
     for (const mesh of getMeshes()) {
-      mesh.geometry.attributes.metal.array.fill(0)
+      mesh.geometry.attributes[isNaming() ? 'label' : 'metal'].array.fill(0)
       send(mesh)
     }
+    if (isNaming()) names = []
+    buildNames()
+    refresh()
     onChange()
+  }
+
+  // Which metals each named part uses.
+  function getUsage() {
+    if (usage) return usage
+    const seen = new Uint8Array(256 * 256)
+    for (const mesh of getMeshes()) {
+      const { metal, label } = mesh.geometry.attributes
+      for (let i = 0; i < metal.array.length; i += 3) seen[label.array[i] * 256 + metal.array[i]] = 1
+    }
+    usage = new Map()
+    seen.forEach((used, n) => {
+      if (!used) return
+      const label = n >> 8
+      if (!usage.has(label)) usage.set(label, [])
+      usage.get(label).push(n & 255)
+    })
+    return usage
+  }
+
+  // One number for each triangle, for saving.
+  function getNumbers(mesh, kind) {
+    const from = mesh.geometry.attributes[kind].array
+    const numbers = new Uint8Array(from.length / 3)
+    for (let f = 0; f < numbers.length; f++) numbers[f] = from[f * 3]
+    return numbers
+  }
+  function setNumbers(mesh, kind, numbers) {
+    const to = mesh.geometry.attributes[kind].array
+    for (let f = 0; f < to.length / 3; f++) to.fill(numbers ? numbers[f] : 0, f * 3, f * 3 + 3)
   }
 
   // ---------- Showing what a click would change ----------
@@ -189,7 +262,8 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
 
   function paint(event) {
     const hit = findHit(event)
-    if (hit) apply(hit.object, pick(hit), Number(metalMenu.value))
+    if (hit && isNaming()) apply(hit.object, pick(hit), Number(nameMenu.value), 'label')
+    else if (hit) apply(hit.object, pick(hit), Number(metalMenu.value))
   }
 
   // "true" at the end means this runs first, before the controls that rotate the view.
@@ -244,6 +318,29 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
 
   startButton.addEventListener('click', () => setActive(!active))
   toolMenu.addEventListener('change', refresh)
+  targetMenu.addEventListener('change', refresh)
+  nameMenu.addEventListener('change', refresh)
+  function addTyped() {
+    const id = addName(newName.value)
+    if (!id) return
+    newName.value = ''
+    buildNames(id)
+    refresh()
+  }
+  document.querySelector('#part-add-name').addEventListener('click', addTyped)
+  newName.addEventListener('keydown', ({ key }) => key === 'Enter' && addTyped())
+  document.querySelector('#part-delete-name').addEventListener('click', () => {
+    const gone = Number(nameMenu.value)
+    names = names.filter(({ id }) => id !== gone)
+    for (const mesh of getMeshes()) {
+      const labels = mesh.geometry.attributes.label.array
+      labels.forEach((label, i) => label === gone && (labels[i] = 0))
+      send(mesh)
+    }
+    buildNames()
+    refresh()
+    onChange()
+  })
   edgeSlider.addEventListener('input', refresh)
   brushSlider.addEventListener('input', refresh)
   clearButton.addEventListener('click', clear)
@@ -254,13 +351,27 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
     isPainting: () => painting,
     hideHighlight,
     // Which metal numbers are on screen now.
-    usedMetals() {
-      const used = [] // one tick for each number
-      for (const mesh of getMeshes()) {
-        const metals = mesh.geometry.attributes.metal.array
-        for (let i = 0; i < metals.length; i += 3) used[metals[i]] = true
+    usedMetals: () => [...new Set([...getUsage().values()].flat())].sort((a, b) => a - b),
+    // The named parts that have something in them, and the metals of each.
+    // Everything without a name comes last.
+    listNamed() {
+      const used = getUsage()
+      const list = names.filter(({ id }) => used.has(id)).map(({ id, name }) => ({ id, name, metals: used.get(id) }))
+      if (list.length > 0 && used.has(0)) list.push({ id: 0, name: 'Everything else', metals: used.get(0) })
+      return list
+    },
+    getNames: () => names.map((item) => ({ ...item })),
+    // Gives one whole shape a material.
+    fill: (mesh, metal) => apply(mesh, Array.from({ length: mesh.geometry.attributes.metal.count / 3 }, (_, f) => f), metal),
+    // Names whole shapes, for example after the files of a kit.
+    nameWhole(list) {
+      for (const { mesh, name } of list) {
+        mesh.geometry.attributes.label.array.fill(addName(name))
+        send(mesh)
       }
-      return Object.keys(used).map(Number)
+      buildNames()
+      refresh()
+      onChange()
     },
     // After a palette is deleted, nothing may still use its number, not even hidden shapes.
     forget(number) {
@@ -271,22 +382,29 @@ export function setupParts({ scene, render, stage, canvas, pickTriangle, getMesh
       }
     },
     // Used when you save or load a project: one metal number for each triangle.
-    getMetals(mesh) {
-      const from = mesh.geometry.attributes.metal.array
-      const metals = new Uint8Array(from.length / 3)
-      for (let f = 0; f < metals.length; f++) metals[f] = from[f * 3]
-      return metals
+    getMetals: (mesh) => getNumbers(mesh, 'metal'),
+    getLabels: (mesh) => getNumbers(mesh, 'label'),
+    setWork(mesh, metals, labels) {
+      setNumbers(mesh, 'metal', metals)
+      setNumbers(mesh, 'label', labels)
+      send(mesh)
     },
-    setMetals(list) {
-      for (const { mesh, metals } of list) {
-        const to = mesh.geometry.attributes.metal.array
-        for (let i = 0; i < to.length; i++) to[i] = metals[Math.floor(i / 3)]
+    setMetals(list, newNames = []) {
+      names = newNames.map(({ id, name }) => ({ id, name }))
+      for (const { mesh, metals, labels } of list) {
+        setNumbers(mesh, 'metal', metals)
+        setNumbers(mesh, 'label', labels)
         send(mesh)
       }
+      buildNames()
+      refresh()
       hideHighlight()
       onChange()
     },
-    modelChanged() {
+    modelChanged(keepNames) {
+      usage = null
+      if (!keepNames) names = []
+      buildNames()
       painting = false
       press = null
       forgetPointer()

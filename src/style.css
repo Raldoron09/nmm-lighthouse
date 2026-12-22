@@ -279,7 +279,7 @@ main {
 
 /* Shown while you hold a file over the page. */
 #stage.drop-target::after {
-  content: 'Drop your STL file';
+  content: 'Drop your STL files';
   position: absolute;
   inset: 12px;
   display: grid;
@@ -473,7 +473,9 @@ button:disabled {
 }
 
 #zone-list,
+#sky-options,
 #recess-options,
+#wear-options,
 #edge-options,
 #palette-options,
 #palette-colors,
@@ -481,6 +483,10 @@ button:disabled {
 #paint-matches,
 #parts-options,
 #part-tools,
+#part-target,
+#part-metal-row,
+#part-name-row,
+#kit-options,
 #glow-options {
   display: grid;
   gap: 8px;
@@ -492,6 +498,8 @@ button:disabled {
 #paint-range,
 #panel textarea,
 #palette-surface,
+#part-name,
+#kit-material,
 #part-metal {
   box-sizing: border-box;
   width: 100%;
@@ -510,8 +518,10 @@ button:disabled {
 #panel #light-menu label,
 #panel #part-edge-row label,
 #panel #part-brush-row label,
+#panel #sky-options > label:not(.tick),
 #panel #recess-options > label,
-#panel #edge-options > label,
+#panel #wear-options > label,
+#panel #edge-options > label:not(.tick),
 #panel #glow-options > label:not(.tick) {
   justify-content: space-between;
 }
@@ -672,6 +682,282 @@ button:disabled {
   .guide-open #panel {
     max-height: 25%;
   }
+}
+
+/* Two buttons beside each other. */
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#part-name-row .pair {
+  grid-template-columns: 1fr auto;
+}
+
+#kit-move.locked,
+#kit-turn.locked {
+  border-color: #e0b050;
+  background: #e0b050;
+  color: #17191d;
+}
+
+#kit-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#kit-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#kit-list label {
+  flex: 1;
+  min-width: 0;
+}
+
+#kit-list span,
+#kit-chosen {
+  overflow-wrap: anywhere;
+}
+
+#light-message:empty {
+  display: none;
+}
+
+/* Simple mode hides everything but the basics. */
+.simple #tabs,
+.simple #toggle-sections,
+.simple [data-advanced] {
+  display: none !important;
+}
+
+/* Windows for printing, lights and photos. */
+#print-choice,
+.wide-dialog {
+  border: 1px solid #555b65;
+  border-radius: 8px;
+  background: #17191d;
+  color: #e8eaed;
+  color-scheme: dark;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+#print-choice {
+  max-width: 440px;
+  padding: 20px 24px;
+}
+
+#print-choice::backdrop,
+.wide-dialog::backdrop {
+  background: #000a;
+}
+
+#print-choice h2,
+.wide-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+#print-choice form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+#print-choice p,
+.wide-dialog p {
+  margin: 0;
+  color: #b4bac3;
+}
+
+#print-choice input,
+.wide-dialog input {
+  accent-color: #e0b050;
+}
+
+.wide-dialog {
+  box-sizing: border-box;
+  width: min(1240px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  padding: 16px 20px;
+}
+
+.wide-dialog header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.wide-dialog header h2 {
+  margin-right: auto;
+}
+
+#lights-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+#lights-grid section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+#lights-grid h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#lights-grid canvas {
+  justify-self: center;
+  max-width: 100%;
+  max-height: 32vh;
+}
+
+#lights-grid label {
+  display: grid;
+  grid-template-columns: 76px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+#lights-grid output {
+  text-align: right;
+}
+
+#photo-area {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  height: 58vh;
+  overflow: hidden;
+}
+
+#photo-area > div {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #24272c;
+}
+
+#photo-area canvas,
+#photo-area img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+#photo-area img {
+  cursor: move;
+  touch-action: none; /* lets you drag it on a touch screen */
+}
+
+#photo-area p {
+  max-width: 320px;
+  padding: 16px;
+}
+
+#photo-area.on-top > div {
+  position: absolute;
+  inset: 0;
+}
+
+#photo-area.on-top > div + div {
+  background: none;
+}
+
+#photo-area.grey {
+  filter: grayscale(1);
+}
+
+#photo-message {
+  color: #ff9d8a !important;
+}
+
+#photo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 10px 0;
+}
+
+#photo-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The welcome tour: a card, and a ring around the thing it talks about. */
+#tour,
+#tour-ring {
+  position: fixed;
+  z-index: 5;
+}
+
+#tour-ring {
+  box-sizing: border-box;
+  border: 3px solid #e0b050;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+#tour {
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 16px));
+  padding: 16px 18px;
+  border: 1px solid #e0b050;
+  border-radius: 8px;
+  background: #17191d;
+  color: #e8eaed;
+  font: 15px/1.45 system-ui, sans-serif;
+  box-shadow: 0 8px 30px #000a;
+}
+
+#tour h2,
+#tour p {
+  margin: 0;
+}
+
+#tour h2 {
+  font-size: 18px;
+}
+
+#tour footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#tour-count {
+  margin-right: auto;
+  color: #b4bac3;
+  font-size: 13px;
+}
+
+#tour-next,
+#tour-model {
+  border-color: #e0b050;
+  background: #e0b050;
+  color: #17191d;
 }
 
 /* The paint rack: bottles on the left, your colour scheme on the right. */
@@ -1390,9 +1676,30 @@ button:disabled {
     font-size: 9pt;
   }
 
+  .print-pictures {
+    display: flex;
+    align-items: flex-end;
+    align-self: start; /* stay at the top, beside long tips */
+    gap: 2mm;
+  }
+
+  .print-pictures figure {
+    margin: 0;
+    text-align: center;
+  }
+
+  .print-pictures img {
+    display: block;
+    margin: 0 auto;
+  }
+
   .print-step img {
     max-width: 34mm;
     max-height: 38mm;
+  }
+
+  .print-step figure:not(:only-child) img {
+    max-width: 27mm;
   }
 
   .wide .print-step {
@@ -1400,7 +1707,8 @@ button:disabled {
     grid-template-rows: auto auto 1fr;
   }
 
-  .wide .print-step img {
+  .wide .print-step img,
+  .wide .print-step figure:not(:only-child) img {
     max-width: 100%;
     max-height: 18mm;
   }
