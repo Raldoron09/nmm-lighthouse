@@ -29,6 +29,71 @@ main {
   min-height: 0;
 }
 
+/* The step tracker sits above the 3D view. */
+#tracker {
+  display: grid;
+  gap: 8px;
+  max-height: 30%;
+  padding: 10px 16px;
+  overflow-y: auto;
+  border-bottom: 1px solid #555b65;
+  background: #17191d;
+  color: #e8eaed;
+  color-scheme: dark;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+#tracker-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 28px;
+}
+
+#tracker-count {
+  margin-left: auto; /* push it to the right */
+  color: #b4bac3;
+}
+
+#tracker-reset {
+  padding: 2px 8px;
+}
+
+#tracker-steps,
+#tracker-steps div,
+#tracker-steps ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#tracker-steps {
+  gap: 8px 20px;
+}
+
+#tracker-steps button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 14px;
+}
+
+#tracker-steps .done {
+  border-color: #e0b050;
+  background: #e0b050;
+  color: #17191d;
+}
+
+#tracker-steps [aria-current] {
+  outline: 2px solid #e8eaed;
+  outline-offset: 2px;
+}
+
 /* The painting guide sits below the 3D view, so it never covers the model. */
 #guide {
   box-sizing: border-box;

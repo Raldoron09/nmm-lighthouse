@@ -1,4 +1,5 @@
 import { surfaceIds, surfaces } from './palettes.js'
+import { setupTracker } from './tracker.js'
 
 // Colour numbers: 0 deep shadow, 1 shadow, 2 midtone, 3 highlight, 4 white spot.
 // "paints": the colours you need for this step.
@@ -240,11 +241,28 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   const backButton = document.querySelector('#guide-back')
   const nextButton = document.querySelector('#guide-next')
   const outlineBox = document.querySelector('#guide-outline')
-  let current = 0
+  const doneButton = document.querySelector('#guide-done')
+  const done = new Set() // the keys of the steps you have ticked
+  let steps = []
+  let currentKey = '' // the step on screen. A key stays right when steps are added or removed
 
-  let steps = metalSteps
+  const getCurrent = () => Math.max(steps.findIndex(({ key }) => key === currentKey), 0)
+  const firstUnfinished = () => steps.find(({ key }) => !done.has(key)) ?? steps[0]
 
-  function showStep() {
+  const tracker = setupTracker({
+    onChoose: (key) => {
+      currentKey = key
+      if (guide.hidden) open()
+      else update()
+    },
+    onClear: () => {
+      done.clear()
+      update()
+    },
+  })
+
+  // Works out which steps this model needs.
+  function listSteps() {
     const metals = parts.usedMetals()
     // Paint one kind of surface at a time.
     const inUse = zoneControls.getMaterials(metals).map(({ surface }) => surface)
@@ -253,12 +271,31 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
       surfaceSteps[id].map((step) => ({
         ...step,
         surface: id,
+        group: surfaces[id].label,
+        key: `${id}: ${step.title}`,
         title: order.length > 1 ? `${surfaces[id].label}. ${step.title}` : step.title,
       })),
     )
-    steps = [...paintSteps, ...(edges.isOn() ? [edgeStep] : []), ...(glow.isOn() ? glowSteps : [])]
-    current = Math.min(current, steps.length - 1)
+    const label = (list, group) => list.map((step) => ({ ...step, group, key: `${group}: ${step.title}` }))
+    return [
+      ...paintSteps,
+      ...(edges.isOn() ? label([edgeStep], 'Edges') : []),
+      ...(glow.isOn() ? label(glowSteps, 'Glow') : []),
+    ]
+  }
+
+  // Redraws the tracker, and the guide too if it is open.
+  function update() {
+    steps = listSteps()
+    if (!guide.hidden) showStep()
+    tracker.show(steps, done, guide.hidden ? null : steps[getCurrent()].key, firstUnfinished())
+  }
+
+  function showStep() {
+    const metals = parts.usedMetals()
+    const current = getCurrent()
     const step = steps[current]
+    currentKey = step.key
     document.querySelector('#guide-title').textContent =
       `Step ${current + 1} of ${steps.length}: ${step.title}`
 
@@ -286,6 +323,7 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
 
     backButton.disabled = current === 0
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
+    doneButton.textContent = done.has(step.key) ? 'Mark as not done' : 'Mark step done'
     outlineBox.disabled = !step.outline
     // Surfaces before this one are finished. Surfaces after it have only their base coat.
     const now = step.surface ? surfaceIds.indexOf(step.surface) : surfaceIds.length
@@ -309,42 +347,57 @@ export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
     zoneControls.showStage(null) // back to the normal five flat zones
     edges.showStage(true)
     glow.showStage(null)
+    update()
     openButton.focus()
   }
 
-  openButton.addEventListener('click', () => {
-    current = 0
+  function open() {
     guide.hidden = false
     document.body.classList.add('guide-open')
     openButton.disabled = true
-    showStep()
-    nextButton.focus()
+    update()
+    doneButton.focus()
+  }
+
+  // Moves forwards or backwards without ticking anything.
+  function move(amount) {
+    currentKey = steps[getCurrent() + amount].key
+    update()
+  }
+
+  openButton.addEventListener('click', () => {
+    currentKey = firstUnfinished().key // carry on where you left off
+    open()
   })
-  backButton.addEventListener('click', () => {
-    current -= 1
-    showStep()
-  })
+  backButton.addEventListener('click', () => move(-1))
   nextButton.addEventListener('click', () => {
-    if (current === steps.length - 1) {
-      close()
+    if (getCurrent() === steps.length - 1) close()
+    else move(1)
+  })
+  doneButton.addEventListener('click', () => {
+    if (done.delete(currentKey)) {
+      update()
       return
     }
-    current += 1
-    showStep()
+    done.add(currentKey)
+    if (getCurrent() < steps.length - 1) move(1)
+    else update()
   })
   document.querySelector('#guide-close').addEventListener('click', close)
-  outlineBox.addEventListener('change', showStep)
+  outlineBox.addEventListener('change', update)
   // Show the new paint colours if you change the edges or glow during the guide.
   for (const menu of ['#edge-menu', '#glow-menu']) {
-    document.querySelector(menu).addEventListener('change', () => {
-      if (!guide.hidden) showStep()
-    })
+    document.querySelector(menu).addEventListener('change', update)
   }
 
   return {
-    // Keeps the paint list right when you change the metals during the guide.
-    refresh: () => {
-      if (!guide.hidden) showStep()
+    // Keeps the steps and paint list right when you change the materials.
+    refresh: update,
+    // Used when you save or load a project.
+    getDone: () => [...done],
+    setDone(keys) {
+      done.clear()
+      for (const key of keys) done.add(key)
     },
   }
 }

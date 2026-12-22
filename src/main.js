@@ -265,6 +265,7 @@ function showOnly(showingModel) {
   resetView()
   glow.modelChanged()
   parts.modelChanged()
+  guide.setDone([]) // a new model starts with no ticks
   materialsChanged()
   project.modelChanged()
 }
@@ -388,6 +389,7 @@ const project = setupProject({
   zoneControls,
   glow,
   parts,
+  guide,
   changeTogether(change) {
     changing = true
     try {

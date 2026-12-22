@@ -85,7 +85,7 @@ function choosePalette(slot) {
 
 // ---------- The two buttons ----------
 
-export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, changeTogether }) {
+export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, guide, changeTogether }) {
   const picker = document.querySelector('#project-file')
   const message = document.querySelector('#project-message')
 
@@ -115,6 +115,7 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       ),
       glows: glow.save(),
       view: view.save(),
+      doneSteps: guide.getDone(),
       parts: Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getMetals(mesh).map((metal) => numbers.get(metal) ?? 0))])),
     }
 
@@ -180,12 +181,17 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
       checkDirection(spot.normal, 3)
     }
 
+    const doneSteps = data.doneSteps ?? [] // older projects do not have this
+    check(Array.isArray(doneSteps) && doneSteps.length <= 200)
+    check(doneSteps.every((key) => typeof key === 'string' && key.length <= 200))
+
     const { camera, target, turns, lightLock } = data.view ?? {}
     return {
       controls,
       plan,
       mainSlot,
       glows: data.glows,
+      doneSteps,
       view: {
         camera: checkDirection(camera, 3),
         target: checkNumbers(target, 3),
@@ -217,6 +223,7 @@ export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow
         choosePalette(project.mainSlot)
         glow.load(project.glows)
         parts.setMetals(project.parts)
+        guide.setDone(project.doneSteps)
       })
       say('Project loaded.')
     } catch (error) {

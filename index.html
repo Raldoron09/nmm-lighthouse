@@ -152,6 +152,15 @@
     </section>
 
     <main>
+      <nav id="tracker" aria-label="Painting steps">
+        <div id="tracker-top">
+          <strong id="tracker-title"></strong>
+          <span id="tracker-count" role="status"></span>
+          <button id="tracker-reset" type="button">Clear ticks</button>
+        </div>
+        <div id="tracker-steps"></div>
+      </nav>
+
       <div id="stage">
         <canvas id="view" aria-label="3D view with NMM paint zones"></canvas>
         <div id="contrast" role="status" hidden></div>
@@ -176,6 +185,7 @@
           <button id="guide-close" type="button">Close guide</button>
           <button id="guide-back" type="button">Back</button>
           <button id="guide-next" type="button">Next</button>
+          <button id="guide-done" type="button">Mark step done</button>
         </div>
       </section>
     </main>
