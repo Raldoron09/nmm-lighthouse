@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { palettes } from './palettes.js'
+import { listPalettes, onPalettesChanged } from './paletteLibrary.js'
+import { surfaceIds, surfaces } from './palettes.js'
 
 const MAX_UNDO = 50
 
-// Lets you give parts of the model their own metal.
-// Every triangle has a metal number: 0 = the main palette, 1 = the first palette, and so on.
-export function setupParts({ stage, canvas, camera, getMeshes, isBusy, onStart, onChange }) {
+// Lets you give parts of the model their own material: metal, leather, cloth or gem.
+// Every triangle has a "metal" number: 0 = the main palette, 1 = the first palette, and so on.
+export function setupParts({ stage, canvas, camera, getMeshes, getEveryMesh, isBusy, onStart, onChange }) {
   const startButton = document.querySelector('#paint-parts')
   const options = document.querySelector('#parts-options')
   const metalMenu = document.querySelector('#part-metal')
@@ -21,9 +22,23 @@ export function setupParts({ stage, canvas, camera, getMeshes, isBusy, onStart, 
   let stroke = null // the brush stroke being painted now
   let history = []
 
-  metalMenu.append(new Option('Main palette (erase)', 0))
-  palettes.forEach((palette, index) => metalMenu.append(new Option(palette.name, index + 1)))
-  metalMenu.value = palettes.findIndex((palette) => palette.name === 'Gold') + 1
+  function buildMenu() {
+    const before = metalMenu.value
+    metalMenu.replaceChildren(new Option('Main palette (erase)', 0))
+    for (const id of surfaceIds) {
+      const group = document.createElement('optgroup')
+      group.label = surfaces[id].label
+      for (const { slot, palette } of listPalettes()) {
+        if (palette.surface === id) group.append(new Option(palette.name, slot + 1))
+      }
+      metalMenu.append(group)
+    }
+    metalMenu.value = before
+    if (metalMenu.selectedIndex < 0) metalMenu.value = 0 // that palette was deleted
+  }
+  buildMenu()
+  onPalettesChanged(buildMenu)
+  metalMenu.value = listPalettes().find(({ palette }) => palette.name === 'Gold').slot + 1
 
   const tool = () => toolMenu.querySelector('input:checked').value
 
@@ -225,9 +240,36 @@ export function setupParts({ stage, canvas, camera, getMeshes, isBusy, onStart, 
     stop: () => active && setActive(false),
     // Which metal numbers are on screen now.
     usedMetals() {
-      const used = new Set()
-      for (const mesh of getMeshes()) for (const metal of mesh.geometry.attributes.metal.array) used.add(metal)
-      return [...used].sort((a, b) => a - b)
+      const used = [] // one tick for each number
+      for (const mesh of getMeshes()) {
+        const metals = mesh.geometry.attributes.metal.array
+        for (let i = 0; i < metals.length; i += 3) used[metals[i]] = true
+      }
+      return Object.keys(used).map(Number)
+    },
+    // After a palette is deleted, nothing may still use its number, not even hidden shapes or Undo.
+    forget(number) {
+      history = []
+      for (const mesh of getEveryMesh()) {
+        const metals = mesh.geometry.attributes.metal.array
+        metals.forEach((metal, i) => metal === number && (metals[i] = 0))
+        send(mesh)
+      }
+      refresh()
+    },
+    // Used when you save or load a project: one metal number for each triangle.
+    getMetals: (mesh) => mesh.geometry.attributes.metal.array.filter((_, i) => i % 3 === 0),
+    setMetals(list) {
+      const steps = []
+      for (const { mesh, metals } of list) {
+        const groups = new Map() // metal number -> its triangles
+        metals.forEach((metal, f) => {
+          if (!groups.has(metal)) groups.set(metal, [])
+          groups.get(metal).push(f)
+        })
+        for (const [metal, faces] of groups) steps.push({ mesh, changes: apply(mesh, faces, metal) })
+      }
+      remember(steps) // so Undo can bring back the parts you had before
     },
     modelChanged() {
       history = []

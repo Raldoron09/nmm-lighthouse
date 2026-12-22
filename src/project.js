@@ -1,0 +1,236 @@
+import { MAX_GLOWS } from './nmmMaterial.js'
+import { cleanPalette, getPalette, isOwn, listPalettes, planPalettes } from './paletteLibrary.js'
+import { glowPalettes } from './palettes.js'
+
+const APP = 'nmm-lighthouse'
+const VERSION = 1
+const MAX_MEGABYTES = 20
+const EXAMPLES = 'examples'
+
+const damaged = () => new Error('This project file is damaged, so nothing was changed.')
+
+// ---------- Checking what is in a file ----------
+// A file can contain anything, so check every value before using it.
+
+function check(ok) {
+  if (!ok) throw damaged()
+}
+
+function checkNumbers(list, length) {
+  check(Array.isArray(list) && list.length === length)
+  check(list.every((value) => Number.isFinite(value) && Math.abs(value) <= 1000))
+  return list
+}
+
+// A direction or a turn with no length means nothing.
+function checkDirection(list, length) {
+  checkNumbers(list, length)
+  check(Math.hypot(...list) > 0.0001)
+  return list
+}
+
+function checkTurns(turns, meshes) {
+  return Object.fromEntries(meshes.map(({ name }) => [name, checkDirection(turns?.[name], 4)]))
+}
+
+// ---------- Part metals ----------
+// Neighbouring triangles often share a metal, so save "metal, how many" pairs.
+// For example 0,500,4,20 means 500 triangles of metal 0, then 20 of metal 4.
+
+function packMetals(metals) {
+  const pairs = []
+  for (const metal of metals) {
+    if (pairs.length > 0 && pairs[pairs.length - 2] === metal) pairs[pairs.length - 1] += 1
+    else pairs.push(metal, 1)
+  }
+  return pairs
+}
+
+function unpackMetals(pairs, count, numbers) {
+  check(Array.isArray(pairs) && pairs.length % 2 === 0)
+  const metals = new Uint8Array(count)
+  let end = 0
+  for (let i = 0; i < pairs.length; i += 2) {
+    const metal = numbers[pairs[i]]
+    const amount = pairs[i + 1]
+    check(metal !== undefined && Number.isInteger(amount) && amount > 0 && end + amount <= count)
+    metals.fill(metal, end, end + amount)
+    end += amount
+  }
+  check(end === count)
+  return metals
+}
+
+// ---------- Sliders, tick boxes and palettes ----------
+
+const getControls = () => [
+  ...document.querySelectorAll(
+    ['#light-side', '#light-height', '#zone-list input', '#edge-menu input', '#glow-on', '#glow-shadows'].join(),
+  ),
+]
+const isTickBox = (control) => control.type === 'checkbox'
+
+// Change a control, then tell the rest of the app, just as if you had moved it yourself.
+function setControl(control, value) {
+  if (isTickBox(control)) control.checked = value
+  else control.value = value
+  control.dispatchEvent(new Event(isTickBox(control) ? 'change' : 'input', { bubbles: true }))
+}
+
+function choosePalette(slot) {
+  const choice = document.querySelector(`#palette-menu input[value="${slot}"]`)
+  choice.checked = true
+  choice.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+// ---------- The two buttons ----------
+
+export function setupProject({ getMeshes, getModelFile, view, zoneControls, glow, parts, changeTogether }) {
+  const picker = document.querySelector('#project-file')
+  const message = document.querySelector('#project-message')
+
+  function say(text, isError = false) {
+    message.textContent = text
+    message.classList.toggle('error', isError)
+  }
+
+  function save() {
+    const file = getModelFile() // null while the example shapes are showing
+    // Palettes are saved by name, so adding new ones later will not mix up old projects.
+    // Your own palettes are saved with their colours, in case you delete them.
+    const mainSlot = zoneControls.getMainSlot()
+    const used = new Set([mainSlot, ...parts.usedMetals().map((metal) => metal - 1)])
+    const slots = listPalettes().filter(({ slot }) => used.has(slot))
+    const saved = slots.map(({ slot, palette }) => (isOwn(slot) ? palette : { name: palette.name }))
+    const numbers = new Map(slots.map(({ slot }, index) => [slot + 1, index + 1])) // number here -> number in the file
+
+    const project = {
+      app: APP,
+      version: VERSION,
+      model: file ?? { name: 'the example shapes', fingerprint: EXAMPLES },
+      palettes: saved,
+      mainPalette: numbers.get(mainSlot + 1),
+      controls: Object.fromEntries(
+        getControls().map((control) => [control.id, isTickBox(control) ? control.checked : control.valueAsNumber]),
+      ),
+      glows: glow.save(),
+      view: view.save(),
+      parts: Object.fromEntries(getMeshes().map((mesh) => [mesh.name, packMetals(parts.getMetals(mesh).map((metal) => numbers.get(metal) ?? 0))])),
+    }
+
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/json' }))
+    const name = file ? file.name.replace(/\.stl$/i, '') : 'example-shapes'
+    link.download = `${name}-nmm-project-${Date.now()}.json` // the time keeps every name different
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000) // free the memory
+    say('Project saved to your downloads.')
+  }
+
+  // Reads and checks the text of a project file. Nothing on screen changes here.
+  function readProject(text) {
+    let data
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw damaged()
+    }
+    if (data?.app !== APP) throw new Error('This is not an NMM Lighthouse project file.')
+    if (data.version !== VERSION) throw new Error('This project was made by a different version of the app.')
+
+    // Part metals belong to exact triangles, so the model must be the very same file.
+    const wanted = data.model
+    check(typeof wanted?.fingerprint === 'string' && typeof wanted.name === 'string')
+    if (wanted.fingerprint !== (getModelFile()?.fingerprint ?? EXAMPLES)) {
+      throw new Error(
+        wanted.fingerprint === EXAMPLES
+          ? 'This project uses the example shapes. Go back to them, then load the project again.'
+          : `This project belongs to ${wanted.name.slice(0, 200)}. Load that exact STL file first, then load the project again.`,
+      )
+    }
+
+    const meshes = getMeshes()
+    const controls = getControls().map((control) => {
+      const value = data.controls?.[control.id]
+      check(isTickBox(control) ? typeof value === 'boolean' : Number.isFinite(value))
+      return [control, value]
+    })
+
+    // A palette with colours is one of your own. One without is built in.
+    check(Array.isArray(data.palettes) && data.palettes.length <= 100)
+    const plan = planPalettes(
+      data.palettes.map((palette) => {
+        const builtIn = listPalettes().find(({ slot, palette: { name } }) => !isOwn(slot) && name === palette?.name)
+        const found = palette?.colors ? cleanPalette(palette) : builtIn && getPalette(builtIn.slot)
+        check(found)
+        return found
+      }),
+    )
+    const mainSlot = plan.slots[data.mainPalette - 1]
+    check(mainSlot !== undefined)
+    const numbers = [0, ...plan.slots.map((slot) => slot + 1)]
+
+    check(Array.isArray(data.glows) && data.glows.length <= MAX_GLOWS)
+    for (const spot of data.glows) {
+      check(glowPalettes.some(({ name }) => name === spot?.palette))
+      check(meshes.some(({ name }) => name === spot.shape))
+      checkNumbers([spot.reach, spot.height], 2)
+      check(spot.reach >= 20 && spot.reach <= 300 && spot.height >= 5 && spot.height <= 100) // same as the sliders
+      checkNumbers(spot.point, 3)
+      checkDirection(spot.normal, 3)
+    }
+
+    const { camera, target, turns, lightLock } = data.view ?? {}
+    return {
+      controls,
+      plan,
+      mainSlot,
+      glows: data.glows,
+      view: {
+        camera: checkDirection(camera, 3),
+        target: checkNumbers(target, 3),
+        turns: checkTurns(turns, meshes),
+        lightLock: lightLock && {
+          eye: checkDirection(lightLock.eye, 3),
+          turns: checkTurns(lightLock.turns, meshes),
+        },
+      },
+      parts: meshes.map((mesh) => ({
+        mesh,
+        metals: unpackMetals(data.parts?.[mesh.name], mesh.geometry.attributes.metal.count / 3, numbers),
+      })),
+    }
+  }
+
+  async function open(file) {
+    try {
+      if (!file.name.toLowerCase().endsWith('.json')) throw new Error('Please choose a project file that ends in .json.')
+      if (file.size > MAX_MEGABYTES * 1024 * 1024) {
+        throw new Error(`This file is too big. The limit is ${MAX_MEGABYTES} MB.`)
+      }
+      const project = readProject(await file.text()) // read straight into memory, nothing is uploaded
+      changeTogether(() => {
+        glow.stopPlacing()
+        view.load(project.view) // first, because it also unlocks the light sliders
+        for (const [control, value] of project.controls) setControl(control, value)
+        project.plan.apply() // adds the project's own palettes to yours, if you do not have them
+        choosePalette(project.mainSlot)
+        glow.load(project.glows)
+        parts.setMetals(project.parts)
+      })
+      say('Project loaded.')
+    } catch (error) {
+      say(error.message, true)
+    }
+  }
+
+  document.querySelector('#save-project').addEventListener('click', save)
+  document.querySelector('#load-project').addEventListener('click', () => picker.click())
+  picker.addEventListener('change', () => {
+    const [file] = picker.files
+    if (file) open(file)
+    picker.value = '' // lets you choose the same file again
+  })
+
+  return { modelChanged: () => say('') }
+}

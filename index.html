@@ -8,6 +8,8 @@
   </head>
   <body>
     <section id="panel" aria-label="Controls">
+      <button id="toggle-sections" type="button">Close all sections</button>
+
       <fieldset id="model-menu">
         <legend>Your model</legend>
         <p>Drop an STL file anywhere, or choose one. It stays on this computer.</p>
@@ -17,11 +19,22 @@
         <p id="model-message" role="status"></p>
       </fieldset>
 
-      <label for="light-side">Light left / right <output id="light-side-value"></output></label>
-      <input id="light-side" type="range" min="-180" max="180" value="-30" />
+      <fieldset id="project-menu">
+        <legend>Your project</legend>
+        <p>Saves your materials, colours, light, glow and view. Keep your STL file too, because it is not included.</p>
+        <button id="save-project" type="button">Save project</button>
+        <button id="load-project" type="button">Load project</button>
+        <input id="project-file" type="file" accept=".json" hidden />
+        <p id="project-message" role="status"></p>
+      </fieldset>
 
-      <label for="light-height">Light height <output id="light-height-value"></output></label>
-      <input id="light-height" type="range" min="-90" max="90" value="35" />
+      <fieldset id="light-menu">
+        <legend>Light</legend>
+        <label for="light-side">Light left / right <output id="light-side-value"></output></label>
+        <input id="light-side" type="range" min="-180" max="180" value="-30" />
+        <label for="light-height">Light height <output id="light-height-value"></output></label>
+        <input id="light-height" type="range" min="-90" max="90" value="35" />
+      </fieldset>
 
       <fieldset id="shape-menu">
         <legend>Shapes to rotate</legend>
@@ -31,19 +44,34 @@
         <label><input type="checkbox" value="blade" /> Blade</label>
         <label><input type="checkbox" value="armourPlate" /> Armour plate</label>
         <p>If none are ticked, dragging rotates the whole view.</p>
+        <button id="reset-view" type="button">Reset view and shapes</button>
       </fieldset>
-
-      <button id="reset-view" type="button">Reset view and shapes</button>
 
       <fieldset id="palette-menu">
         <legend>Palette</legend>
       </fieldset>
 
+      <fieldset id="own-palettes">
+        <legend>Your own palettes</legend>
+        <button id="edit-palette" type="button">Make a palette</button>
+        <div id="palette-options" hidden>
+          <p>Starts as a copy of the chosen palette.</p>
+          <label for="palette-name">Name</label>
+          <input id="palette-name" type="text" maxlength="40" autocomplete="off" />
+          <label for="palette-surface">Surface</label>
+          <select id="palette-surface"></select>
+          <div id="palette-colors"></div>
+          <button id="save-palette" type="button">Save and use palette</button>
+          <button id="delete-palette" type="button" hidden>Delete this palette</button>
+        </div>
+        <p id="palette-message" role="status"></p>
+      </fieldset>
+
       <fieldset id="parts-menu">
-        <legend>Metals by part</legend>
+        <legend>Materials by part</legend>
         <button id="paint-parts" type="button">Paint parts</button>
         <div id="parts-options" hidden>
-          <label for="part-metal">Metal</label>
+          <label for="part-metal">Material</label>
           <select id="part-metal"></select>
           <div id="part-tools" role="radiogroup" aria-label="What to paint">
             <label><input type="radio" name="part-tool" value="piece" checked /> Whole separate piece</label>
@@ -64,10 +92,12 @@
         </div>
       </fieldset>
 
-      <fieldset id="zone-list">
+      <fieldset id="zone-menu">
         <legend>Zone sizes</legend>
+        <p>These sizes are for metal. Leather, cloth and gems have their own.</p>
+        <div id="zone-list"></div>
+        <button id="reset-sizes" type="button">Reset zone sizes</button>
       </fieldset>
-      <button id="reset-sizes" type="button">Reset zone sizes</button>
 
       <fieldset id="edge-menu">
         <legend>Edge highlights</legend>
@@ -82,6 +112,9 @@
         <legend>Glow (OSL)</legend>
         <label><input id="glow-on" type="checkbox" /> Show glow</label>
         <div id="glow-options" hidden>
+          <div id="glow-list" role="radiogroup" aria-label="Which glow to change"></div>
+          <button id="add-glow" type="button">Add another glow</button>
+          <button id="remove-glow" type="button">Remove this glow</button>
           <button id="place-glow" type="button">Place glow</button>
           <p id="glow-message" role="status"></p>
           <div id="glow-colors" role="radiogroup" aria-label="Glow colour"></div>
@@ -93,14 +126,39 @@
           <ul id="glow-key"></ul>
         </div>
       </fieldset>
+
+      <fieldset id="paints-menu">
+        <legend>Paints you own</legend>
+        <p>Add your paints to see the closest one for each zone. Screen colours only roughly match real paint.</p>
+        <label for="paint-search">Search paint ranges</label>
+        <input id="paint-search" type="search" placeholder="Name or code" autocomplete="off" />
+        <select id="paint-brand" aria-label="Brand"></select>
+        <select id="paint-range" aria-label="Range"></select>
+        <p id="paint-count" role="status"></p>
+        <ul id="paint-results"></ul>
+        <h3>Add another paint</h3>
+        <label for="paint-name">Paint name</label>
+        <input id="paint-name" type="text" maxlength="100" autocomplete="off" />
+        <label for="paint-color">Colour <input id="paint-color" type="color" value="#808080" /></label>
+        <button id="add-paint" type="button">Add paint</button>
+        <details>
+          <summary>Edit the whole list</summary>
+          <label for="paint-list">One paint per line, like: My red #a01c1c</label>
+          <textarea id="paint-list" rows="8" spellcheck="false"></textarea>
+        </details>
+        <p id="paint-message" role="status"></p>
+        <div id="paint-matches"></div>
+      </fieldset>
     </section>
 
     <main>
       <div id="stage">
         <canvas id="view" aria-label="3D view with NMM paint zones"></canvas>
+        <div id="contrast" role="status" hidden></div>
         <div id="toolbar">
           <span id="save-message" role="status"></span>
           <button id="open-guide" type="button">Painting guide</button>
+          <button id="grey-view" type="button">Black and white</button>
           <button id="lock-light" type="button">Lock light</button>
           <button id="lock-view" type="button">Lock view</button>
           <button id="save-png" type="button">Save PNG</button>

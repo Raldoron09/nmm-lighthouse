@@ -126,6 +126,36 @@ main {
   border-radius: 4px;
 }
 
+/* Each section title is a button that closes or opens the section. */
+#panel legend button {
+  padding: 2px 6px;
+  border-color: transparent;
+  background: none;
+}
+
+#panel legend button:hover {
+  background: #3a3f48;
+}
+
+#panel legend button::before {
+  content: '▾';
+  display: inline-block;
+  width: 16px;
+}
+
+#panel .closed legend button::before {
+  content: '▸';
+}
+
+#panel .closed {
+  padding-top: 0;
+  padding-bottom: 4px;
+}
+
+#panel .closed > :not(legend) {
+  display: none !important;
+}
+
 #panel fieldset label {
   justify-content: flex-start;
   gap: 8px;
@@ -138,10 +168,16 @@ main {
   overflow-wrap: anywhere; /* long file names must not stretch the panel */
 }
 
+#panel #palette-message.error,
+#panel #paint-message.error,
+#panel #project-message.error,
 #panel #model-message.error {
   color: #ff9d8a;
 }
 
+#palette-message:empty,
+#paint-message:empty,
+#project-message:empty,
 #model-message:empty {
   display: none;
 }
@@ -225,7 +261,17 @@ button:disabled {
   gap: 6px 16px;
 }
 
+#panel #palette-menu p {
+  width: 100%;
+  margin: 0;
+}
+
+#zone-list,
 #edge-options,
+#palette-options,
+#palette-colors,
+#glow-list,
+#paint-matches,
 #parts-options,
 #part-tools,
 #glow-options {
@@ -233,7 +279,15 @@ button:disabled {
   gap: 8px;
 }
 
+#panel input[type='search'],
+#panel input[type='text'],
+#paint-brand,
+#paint-range,
+#panel textarea,
+#palette-surface,
 #part-metal {
+  box-sizing: border-box;
+  width: 100%;
   padding: 6px;
   border: 1px solid #555b65;
   border-radius: 4px;
@@ -246,11 +300,114 @@ button:disabled {
   display: none;
 }
 
+#panel #light-menu label,
 #panel #part-edge-row label,
 #panel #part-brush-row label,
 #panel #edge-options > label,
 #panel #glow-options > label:not(.tick) {
   justify-content: space-between;
+}
+
+#panel input[type='color'] {
+  width: 48px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+  background: #2c3037;
+}
+
+#panel #palette-colors label,
+#panel label[for='paint-color'] {
+  align-items: center;
+  justify-content: space-between;
+}
+
+#panel summary {
+  cursor: pointer;
+}
+
+#paint-results {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#paint-results:empty {
+  display: none;
+}
+
+#paint-results li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#paint-results .swatch {
+  text-align: center;
+  line-height: 18px;
+}
+
+#paint-results small {
+  display: block;
+  color: #b4bac3;
+}
+
+#paint-results button {
+  padding: 4px 6px;
+}
+
+#paint-results .owned button {
+  border-color: #e0b050;
+}
+
+#panel select:disabled {
+  opacity: 0.5;
+}
+
+#paints-menu > h3 {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+
+#paint-matches h3 {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+#paint-matches div {
+  display: grid;
+  grid-template-columns: 18px 18px 1fr;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The contrast check, shown with the black and white view. */
+#contrast {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  max-width: 420px;
+  padding: 10px 14px;
+  border: 1px solid #555b65;
+  border-radius: 4px;
+  background: #17191de6;
+  color: #e8eaed;
+  font: 14px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#contrast p {
+  margin: 0 0 4px;
 }
 
 #glow-key {

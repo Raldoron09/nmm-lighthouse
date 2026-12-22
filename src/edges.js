@@ -47,7 +47,7 @@ const fragmentShader = /* glsl */ `
     int first = int(vMetal + 0.5) * 5;
     int zone = lit > 0.75 ? 4 : lit > 0.0 ? 3 : 2;
     vec3 color = zoneColors[first + zone];
-    gl_FragColor = vec4(addGlow(color), 1.0);
+    gl_FragColor = vec4(toView(addGlow(color)), 1.0);
     #include <colorspace_fragment>
   }
 `

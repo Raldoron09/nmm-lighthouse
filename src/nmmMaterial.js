@@ -1,8 +1,19 @@
 import * as THREE from 'three'
-import { palettes } from './palettes.js'
+import { PALETTE_SLOTS } from './paletteLibrary.js'
+import { surfaceIds } from './palettes.js'
 
-// Room for the main palette plus every palette in the list, five colours each.
-export const metalDefines = { ZONE_COLOR_COUNT: 5 * (palettes.length + 1) }
+export const MAX_GLOWS = 4
+const MATERIALS = PALETTE_SLOTS + 1 // the main palette plus every palette slot
+
+export const metalDefines = {
+  MATERIALS,
+  ZONE_COLOR_COUNT: 5 * MATERIALS,
+  SURFACES: surfaceIds.length,
+  LEATHER: surfaceIds.indexOf('leather'),
+  CLOTH: surfaceIds.indexOf('cloth'),
+  GEM: surfaceIds.indexOf('gem'),
+  MAX_GLOWS,
+}
 
 // Runs once for every corner point of a shape: works out where it is on screen.
 const vertexShader = /* glsl */ `
@@ -13,7 +24,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormal;    // which way the surface faces
   varying vec3 vPosition;  // where the point is in the scene
   varying vec3 vFromCentre; // where the point is, measured from the shape's centre
-  attribute float metal; // which metal this triangle has, 0 = the main palette
+  attribute float metal; // which material this triangle has, 0 = the main palette
   varying float vMetal;
   varying vec3 vGlowNormal;   // the same, but always where you see the shape now
   varying vec3 vGlowPosition;
@@ -32,13 +43,14 @@ const vertexShader = /* glsl */ `
 
 // Glow (OSL). The edge highlights use this too.
 export const glowShader = /* glsl */ `
-  uniform vec3 glowColors[4];  // faint, middle, bright, hot centre
-  uniform vec3 glowPosition;
-  uniform float glowReach;
+  uniform vec3 glowColors[MAX_GLOWS * 4]; // for each glow: faint, middle, bright, hot centre
+  uniform vec3 glowPosition[MAX_GLOWS];
+  uniform float glowReach[MAX_GLOWS];     // 0 = this glow is not used
   uniform float glowSoftness;
   uniform int glowLayers;      // how many glow zones to show, 0 = no glow
   uniform bool glowShadowOn;
-  uniform samplerCube glowShadow; // distance from the glow to the nearest surface, all around it
+  uniform bool greyView;       // the black and white view
+  uniform samplerCube glowShadow[MAX_GLOWS]; // distance from the glow to the nearest surface, all around it
   varying vec3 vGlowNormal;
   varying vec3 vGlowPosition;
 
@@ -49,10 +61,10 @@ export const glowShader = /* glsl */ `
   }
 
   // 1 = the glow can reach this point, 0 = something is in the way.
-  float glowVisible(vec3 normal) {
+  float glowVisible(samplerCube shadowMap, vec3 source, vec3 normal) {
     if (!glowShadowOn) return 1.0;
     // Start slightly above the surface, so it does not shade itself.
-    vec3 ray = vGlowPosition + normal * 0.015 - glowPosition;
+    vec3 ray = vGlowPosition + normal * 0.015 - source;
     float distanceHere = length(ray);
     vec3 sideways = normalize(cross(ray, abs(ray.y) < 0.9 * distanceHere ? vec3(0, 1, 0) : vec3(1, 0, 0)));
     vec3 upwards = cross(sideways, ray / distanceHere);
@@ -61,41 +73,62 @@ export const glowShader = /* glsl */ `
     for (int x = -1; x <= 1; x++) {
       for (int y = -1; y <= 1; y++) {
         vec3 nudge = (sideways * float(x) + upwards * float(y)) * distanceHere * 0.0015;
-        float nearest = textureCube(glowShadow, ray + nudge).r;
+        float nearest = textureCube(shadowMap, ray + nudge).r;
         clear += nearest == 0.0 || distanceHere < nearest + 0.012 ? 1.0 : 0.0;
       }
     }
     return clear / 9.0;
   }
 
-  // The glow is strongest on surfaces that are close to the source and face it.
-  vec3 addGlow(vec3 metal) {
-    if (glowLayers == 0) return metal;
+  // Each glow is strongest on surfaces that are close to the source and face it.
+  vec3 addGlow(vec3 color) {
+    if (glowLayers == 0) return color;
     vec3 normal = normalize(vGlowNormal);
-    vec3 toGlow = glowPosition - vGlowPosition;
-    float closeness = max(1.0 - length(toGlow) / glowReach, 0.0);
-    float towards = max((dot(normal, normalize(toGlow)) + 0.35) / 1.35, 0.0);
-    float glow = closeness * towards;
-    float blend = max(fwidth(glow) * 0.7, max(glowSoftness, 0.0001));
-    // The outer zones are see-through, like a glaze, so the metal still shows underneath.
-    vec3 color = mix(metal, glowColors[0], 0.55 * past(0.12, glow, blend));
-    if (glowLayers > 1) color = mix(color, glowColors[1], 0.8 * past(0.3, glow, blend));
-    if (glowLayers > 2) color = mix(color, glowColors[2], past(0.5, glow, blend));
-    if (glowLayers > 3) color = mix(color, glowColors[3], past(0.7, glow, blend));
-    return mix(metal, color, glowVisible(normal));
+    float strength[MAX_GLOWS];
+    float blend[MAX_GLOWS];
+    float visible[MAX_GLOWS];
+    for (int i = 0; i < MAX_GLOWS; i++) {
+      vec3 toGlow = glowPosition[i] - vGlowPosition;
+      float closeness = max(1.0 - length(toGlow) / max(glowReach[i], 0.0001), 0.0);
+      float towards = max((dot(normal, normalize(toGlow)) + 0.35) / 1.35, 0.0);
+      strength[i] = closeness * towards;
+      blend[i] = max(fwidth(strength[i]) * 0.7, max(glowSoftness, 0.0001));
+    }
+    // Graphics cards want a fixed number here, so this is written out once for each glow.
+    ${Array.from({ length: MAX_GLOWS }, (_, i) => `
+    visible[${i}] = strength[${i}] > 0.0 ? glowVisible(glowShadow[${i}], glowPosition[${i}], normal) : 0.0;`).join('')}
+
+    // Paint the faint zones of every glow first, then the brighter ones on top.
+    // The outer zones are see-through, like a glaze, so the surface still shows underneath.
+    for (int layer = 0; layer < min(glowLayers, 4); layer++) {
+      float limit = layer == 0 ? 0.12 : layer == 1 ? 0.3 : layer == 2 ? 0.5 : 0.7;
+      float cover = layer == 0 ? 0.55 : layer == 1 ? 0.8 : 1.0;
+      for (int i = 0; i < MAX_GLOWS; i++) {
+        color = mix(color, glowColors[i * 4 + layer], cover * visible[i] * past(limit, strength[i], blend[i]));
+      }
+    }
+    return color;
+  }
+
+  // Black and white view: keep only how bright the colour looks.
+  vec3 toView(vec3 color) {
+    return greyView ? vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))) : color;
   }
 `
 
 // Runs once for every pixel: picks one of the five colours.
 const fragmentShader = /* glsl */ `
-  uniform vec3 zoneColors[ZONE_COLOR_COUNT]; // five colours for each metal
+  uniform vec3 zoneColors[ZONE_COLOR_COUNT]; // five colours for each material
+  uniform float surfaceKinds[MATERIALS];      // metal, leather, cloth or gem
   varying float vMetal;
   uniform vec3 lightDirection;
   uniform vec3 eyePosition; // where you look from, or looked from when you locked the light
-  uniform float zoneLimits[4]; // where each zone ends, brightest zone first
-  uniform float bounceStart;   // where the weak light from the opposite side begins
-  uniform float softness[5];   // how far each edge is blended, 0 = a crisp edge
-  uniform float outlined[5];   // 1 = draw a line along this edge
+  // These hold one set of numbers for each kind of surface.
+  uniform float zoneLimits[SURFACES * 4]; // where each zone ends, brightest zone first
+  uniform float bounceStart[SURFACES];    // metal: where the weak light from the opposite side begins
+                                          // gem: where the white dot begins
+  uniform float softness[SURFACES * 5];   // how far each edge is blended, 0 = a crisp edge
+  uniform float outlined[SURFACES * 5];   // 1 = draw a line along this edge
   uniform vec3 outlineColor;
   varying vec3 vNormal;
   varying vec3 vPosition;
@@ -122,28 +155,47 @@ const fragmentShader = /* glsl */ `
 
     // 3. How far is that spot from the light? 0 = at the light, 1 = opposite it.
     float distanceFromLight = acos(clamp(dot(seen, lightDirection), -1.0, 1.0)) / PI;
+    float edgeDistance; // used for the bounce light, or a gem's white dot
+
+    //    Other surfaces are not mirrors. What counts is how far they turn away from the light.
+    int material = int(vMetal + 0.5);
+    int kind = int(surfaceKinds[material] + 0.5);
+    float turnedAway = acos(clamp(dot(normalize(vNormal), lightDirection), -1.0, 1.0)) / PI;
+    float shine = acos(clamp(dot(bounced, lightDirection), -1.0, 1.0)) / PI;
+    if (kind == CLOTH) distanceFromLight = turnedAway;
+    if (kind == LEATHER) distanceFromLight = mix(turnedAway, shine, 0.5); // a soft, wide sheen
+    if (kind == GEM) {
+      // Light goes through a gem, so the side away from the light is the brightest.
+      distanceFromLight = 1.0 - turnedAway;
+      edgeDistance = 1.0 - shine;
+    } else {
+      edgeDistance = distanceFromLight;
+    }
 
     // 4. Turn that distance into a flat colour.
     float pixel = max(fwidth(distanceFromLight) * 0.7, 0.0001);
-    int first = int(vMetal + 0.5) * 5; // where this metal's colours start in the list
+    float edgePixel = max(fwidth(edgeDistance) * 0.7, 0.0001);
+    int first = material * 5; // where this material's colours start in the list
     vec3 color = zoneColors[first + 4];
-    color = mix(color, zoneColors[first + 3], past(zoneLimits[0], distanceFromLight, max(pixel, softness[0])));
-    color = mix(color, zoneColors[first + 2], past(zoneLimits[1], distanceFromLight, max(pixel, softness[1])));
-    color = mix(color, zoneColors[first + 1], past(zoneLimits[2], distanceFromLight, max(pixel, softness[2])));
-    color = mix(color, zoneColors[first + 0], past(zoneLimits[3], distanceFromLight, max(pixel, softness[3])));
-    color = mix(color, zoneColors[first + 1], past(bounceStart, distanceFromLight, max(pixel, softness[4])));
+    for (int i = 0; i < 4; i++) {
+      float blend = max(pixel, softness[kind * 5 + i]);
+      color = mix(color, zoneColors[first + 3 - i], past(zoneLimits[kind * 4 + i], distanceFromLight, blend));
+    }
+    vec3 extra = zoneColors[first + (kind == GEM ? 4 : 1)];
+    color = mix(color, extra, past(bounceStart[kind], edgeDistance, max(edgePixel, softness[kind * 5 + 4])));
 
     // 5. In the painting guide, draw a thin line along the edge you are painting.
     for (int i = 0; i < 5; i++) {
-      float edge = i < 4 ? zoneLimits[min(i, 3)] : bounceStart;
-      float pixelsAway = abs(distanceFromLight - edge) / pixel;
-      color = mix(color, outlineColor, outlined[i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
+      float pixelsAway = i < 4
+        ? abs(distanceFromLight - zoneLimits[kind * 4 + min(i, 3)]) / pixel
+        : abs(edgeDistance - bounceStart[kind]) / edgePixel;
+      color = mix(color, outlineColor, outlined[kind * 5 + i] * (1.0 - smoothstep(1.5, 2.5, pixelsAway)));
     }
 
     // 6. Add the coloured glow (OSL), if there is one.
     color = addGlow(color);
 
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(toView(color), 1.0);
     #include <colorspace_fragment>
   }
 `
@@ -161,19 +213,21 @@ export function createNmmMaterial() {
       lightDirection: { value: new THREE.Vector3(0, 1, 0) },
       eyePosition: { value: new THREE.Vector3() },
       paintMatrix: { value: new THREE.Matrix4() },
-      zoneLimits: { value: [0, 0, 0, 0] },
-      bounceStart: { value: 1 },
-      softness: { value: [0, 0, 0, 0, 0] },
-      outlined: { value: [0, 0, 0, 0, 0] },
+      surfaceKinds: { value: Array(MATERIALS).fill(0) },
+      zoneLimits: { value: Array(surfaceIds.length * 4).fill(0) },
+      bounceStart: { value: Array(surfaceIds.length).fill(1) },
+      softness: { value: Array(surfaceIds.length * 5).fill(0) },
+      outlined: { value: Array(surfaceIds.length * 5).fill(0) },
       outlineColor: { value: new THREE.Color('#ff3ea5') },
       // glow.js fills these in.
-      glowColors: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
-      glowPosition: { value: new THREE.Vector3() },
-      glowReach: { value: 1 },
+      glowColors: { value: Array.from({ length: MAX_GLOWS * 4 }, () => new THREE.Color()) },
+      glowPosition: { value: Array.from({ length: MAX_GLOWS }, () => new THREE.Vector3()) },
+      glowReach: { value: Array(MAX_GLOWS).fill(0) },
       glowSoftness: { value: 0 },
       glowLayers: { value: 0 },
       glowShadowOn: { value: false },
-      glowShadow: { value: null },
+      glowShadow: { value: Array(MAX_GLOWS).fill(null) },
+      greyView: { value: false },
       roomSize: { value: 3 },
     },
   })

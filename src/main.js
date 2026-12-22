@@ -3,9 +3,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { EXTRAS_LAYER, setupEdges } from './edges.js'
 import { setupGlow } from './glow.js'
 import { setupModelDrop } from './modelDrop.js'
+import { setupGreyView } from './greyView.js'
 import { createNmmMaterial } from './nmmMaterial.js'
 import { setupPaintGuide } from './paintGuide.js'
+import { setupPaints } from './paints.js'
+import { setupPaintSearch } from './paintSearch.js'
+import { onPalettesChanged } from './paletteLibrary.js'
+import { setupPaletteEditor } from './paletteEditor.js'
 import { setupParts } from './parts.js'
+import { setupProject } from './project.js'
+import { setupSections } from './sections.js'
 import { createShapes } from './shapes.js'
 import { analyseSurface, prepareParts } from './surface.js'
 import { setupZoneControls } from './zoneControls.js'
@@ -41,8 +48,12 @@ function preparePaint(_renderer, _scene, _camera, _geometry, currentMaterial) {
 for (const shape of shapes.children) shape.onBeforeRender = preparePaint
 
 let glow = null // the OSL tool, set up near the end of this file
+let guide = null // the painting guide, also set up later
+
+let changing = false // true while a project loads, so we draw once instead of many times
 
 function render() {
+  if (changing) return
   glow?.update()
   renderer.render(scene, camera)
 }
@@ -178,6 +189,40 @@ function setLightLocked(locked) {
   render()
 }
 
+// --- Saving and loading your view, for project files ---
+const allMeshes = () => (model ? [model] : shapes.children)
+const eachTurn = (getTurn) => Object.fromEntries(allMeshes().map((mesh) => [mesh.name, getTurn(mesh).toArray()]))
+
+const view = {
+  save: () => ({
+    // Saved as a share of the fitting distance, so it also suits another window size.
+    camera: camera.position.clone().sub(controls.target).divideScalar(fitDistance).toArray(),
+    target: controls.target.toArray(),
+    turns: eachTurn((mesh) => mesh.quaternion),
+    lightLock: lightLock && {
+      eye: lightLock.toArray(),
+      turns: eachTurn((mesh) => new THREE.Quaternion().setFromRotationMatrix(mesh.userData.lockedMatrix)),
+    },
+  }),
+  load(saved) {
+    const turnAll = (turns) => {
+      for (const mesh of allMeshes()) mesh.quaternion.fromArray(turns[mesh.name]).normalize()
+    }
+    setLocked(false)
+    setLightLocked(false)
+    if (saved.lightLock) {
+      // Go back to where the light was locked, lock it, then move to the saved view.
+      turnAll(saved.lightLock.turns)
+      camera.position.fromArray(saved.lightLock.eye)
+      setLightLocked(true)
+    }
+    turnAll(saved.turns)
+    controls.target.fromArray(saved.target)
+    camera.position.fromArray(saved.camera).multiplyScalar(fitDistance).add(controls.target)
+    controls.update()
+  },
+}
+
 // --- Saving a picture ---
 const PNG_LONG_SIDE = 2400 // pixels
 const saveMessage = document.querySelector('#save-message')
@@ -187,7 +232,7 @@ function savePng() {
   const longSide = Math.max(stage.clientWidth, stage.clientHeight)
   renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), PNG_LONG_SIDE / longSide))
   glow.update()
-  glow.hideBead()
+  glow.hideBeads()
   renderer.render(scene, camera)
   canvas.toBlob((blob) => {
     if (!blob) {
@@ -220,7 +265,8 @@ function showOnly(showingModel) {
   resetView()
   glow.modelChanged()
   parts.modelChanged()
-  guide.refresh()
+  materialsChanged()
+  project.modelChanged()
 }
 
 function removeModel() {
@@ -231,10 +277,11 @@ function removeModel() {
   model = null
 }
 
-function showModel(geometry, edgeGeometry) {
+function showModel(geometry, edgeGeometry, file) {
   removeModel()
   model = new THREE.Mesh(geometry, material)
   model.name = 'model'
+  model.userData.file = file // its name and fingerprint, for project files
   model.onBeforeRender = preparePaint
   scene.add(model)
   edges.attach(model, edgeGeometry)
@@ -293,25 +340,64 @@ glow = setupGlow({
   scene,
   camera,
   canvas,
-  getMeshes: () => (model ? [model] : shapes.children),
+  getMeshes: allMeshes,
   onPlacing: (placing) => {
     controls.enabled = !placing && !viewLocked
     if (placing) parts.stop() // one click tool at a time
   },
+  onChange: () => guide?.refresh(),
   render,
 })
 const parts = setupParts({
   stage,
   canvas,
   camera,
-  getMeshes: () => (model ? [model] : shapes.children),
+  getMeshes: allMeshes,
+  getEveryMesh: () => [...shapes.children, ...(model ? [model] : [])],
   isBusy: () => glow.isPlacing(),
   onStart: () => glow.stopPlacing(),
   onChange: () => {
-    guide.refresh()
+    materialsChanged()
     render()
   },
 })
-const guide = setupPaintGuide(zoneControls, glow, edges, parts)
+
+// The palettes on screen now, for the paint list and the contrast check.
+const getMaterials = () => zoneControls.getMaterials(parts.usedMetals())
+const { zoneName } = zoneControls
+const paints = setupPaints({ getMaterials, zoneName, onChange: () => guide.refresh() })
+setupPaintSearch(paints)
+const greyView = setupGreyView({ material, getMaterials, zoneName, render })
+guide = setupPaintGuide(zoneControls, glow, edges, parts, paints)
+
+function materialsChanged() {
+  if (changing) return
+  paints.refresh()
+  greyView.refresh()
+  guide.refresh()
+}
+document.querySelector('#palette-menu').addEventListener('change', materialsChanged)
+onPalettesChanged(materialsChanged)
+setupPaletteEditor({ zoneControls, parts })
+setupSections()
+materialsChanged()
+const project = setupProject({
+  getMeshes: allMeshes,
+  getModelFile: () => model?.userData.file ?? null,
+  view,
+  zoneControls,
+  glow,
+  parts,
+  changeTogether(change) {
+    changing = true
+    try {
+      change()
+    } finally {
+      changing = false
+    }
+    materialsChanged()
+    render()
+  },
+})
 setupModelDrop(stage, showModel, showExamples)
 new ResizeObserver(resize).observe(stage) // runs when the 3D view changes size

@@ -1,3 +1,5 @@
+import { surfaceIds, surfaces } from './palettes.js'
+
 // Colour numbers: 0 deep shadow, 1 shadow, 2 midtone, 3 highlight, 4 white spot.
 // "paints": the colours you need for this step.
 // "shows": what each of the five zones looks like once the step is done.
@@ -78,9 +80,112 @@ const metalSteps = [
   },
 ]
 
+// Leather and cloth are not mirrors, so their light areas are wider and softer.
+const leatherSteps = [
+  {
+    title: 'Base coat: midtone',
+    paints: [2],
+    shows: [2, 2, 2, 2, 2],
+    tips: ['Paint all the leather with the midtone in two thin coats.', 'Matt paint works best, because leather shines much less than metal.'],
+  },
+  {
+    title: 'Place the shadows',
+    paints: [1, 0],
+    shows: [0, 1, 2, 2, 2],
+    outline: [2, 3],
+    tips: ['Paint the shadow first, then the deep shadow where the surface turns furthest from the light.', 'Add thin dark lines beside straps, buckles and stitches.'],
+  },
+  {
+    title: 'Place the highlight',
+    paints: [3],
+    shows: [0, 1, 2, 3, 3],
+    outline: [1],
+    tips: ['Paint the highlight inside the outline. Keep it wide and soft, not sharp like metal.'],
+  },
+  {
+    title: 'Blend, then add the sheen and wear',
+    paints: [2, 3, 4],
+    shows: [0, 1, 2, 3, 4],
+    blend: [0, 1, 2, 3],
+    tips: ['Soften each edge with thin layers of the two colours beside it.', 'Add a little of the sheen colour in the lightest area. Do not go up to pure white.', 'For worn leather, dab small scratches of highlight colour along the edges and folds.'],
+  },
+]
+
+const clothSteps = [
+  {
+    title: 'Base coat: midtone',
+    paints: [2],
+    shows: [2, 2, 2, 2, 2],
+    tips: ['Paint all the cloth with the midtone in two thin coats.'],
+  },
+  {
+    title: 'Place the shadows',
+    paints: [1, 0],
+    shows: [0, 1, 2, 2, 2],
+    outline: [2, 3],
+    tips: ['Paint the shadow on sides that turn away from the light, then the deep shadow inside it.', 'The insides of folds are always darker, even on the light side.'],
+  },
+  {
+    title: 'Place the highlight',
+    paints: [3],
+    shows: [0, 1, 2, 3, 3],
+    outline: [1],
+    tips: ['Paint the highlight along the tops of folds that face the light.', 'These areas stay in the same place when you look from another side. Only metal and shiny surfaces change.'],
+  },
+  {
+    title: 'Blend softly and finish the folds',
+    paints: [2, 3, 4],
+    shows: [0, 1, 2, 3, 4],
+    blend: [0, 1, 2, 3],
+    tips: ['Use long, soft blends. Cloth has no sharp reflections.', 'Use the lightest colour only on the highest folds. Do not add white spots.'],
+  },
+]
+
+// A gem lets light in at the top and glows at the bottom, the other way round from metal.
+const gemSteps = [
+  {
+    title: 'Base coat: deep shadow',
+    paints: [0],
+    shows: [0, 0, 0, 0, 0],
+    tips: ['Fill the whole gem with the darkest colour.', 'A gem is painted the other way round: dark near the light, bright on the far side.'],
+  },
+  {
+    title: 'Build up the glow inside',
+    paints: [1, 2],
+    shows: [0, 1, 2, 2, 2],
+    outline: [2, 3],
+    tips: ['Leave the side nearest the light dark. Paint the shadow, then the midtone, towards the opposite side.'],
+  },
+  {
+    title: 'Place the bright crescent',
+    paints: [3],
+    shows: [0, 1, 2, 3, 3],
+    outline: [1],
+    tips: ['Paint a thin crescent of highlight along the edge furthest from the light.', 'On a cut gem, give each flat face one colour instead.'],
+  },
+  {
+    title: 'Blend the inside',
+    paints: [0, 1, 2, 3],
+    shows: [0, 1, 2, 3, 3],
+    blend: [1, 2, 3],
+    tips: ['Smooth the change from dark to bright with thin glazes.'],
+  },
+  {
+    title: 'Add the white dot',
+    paints: [4],
+    shows: [0, 1, 2, 3, 4],
+    blend: [1, 2, 3],
+    outline: [4],
+    tips: ['Put one small, crisp dot in the dark area, on the side nearest the light.', 'Gloss varnish on the gem only, after the rest of the model is varnished, makes it look wet and clear.'],
+  },
+]
+
+const surfaceSteps = { metal: metalSteps, leather: leatherSteps, cloth: clothSteps, gem: gemSteps }
+
 // Extra steps when the glow is switched on. Glow colours: 0 faint, 1 middle, 2 bright, 3 hot centre.
 // "layers" is how many glow zones to show.
-const finishedMetal = { paints: [], shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4], edges: true }
+const finished = { shows: [0, 1, 2, 3, 4], blend: [0, 1, 2, 3, 4] }
+const finishedMetal = { paints: [], edges: true }
 
 // Extra step when edge highlights are switched on.
 const edgeStep = {
@@ -129,7 +234,7 @@ const glowSteps = [
   },
 ]
 
-export function setupPaintGuide(zoneControls, glow, edges, parts) {
+export function setupPaintGuide(zoneControls, glow, edges, parts, paints) {
   const guide = document.querySelector('#guide')
   const openButton = document.querySelector('#open-guide')
   const backButton = document.querySelector('#guide-back')
@@ -141,7 +246,17 @@ export function setupPaintGuide(zoneControls, glow, edges, parts) {
 
   function showStep() {
     const metals = parts.usedMetals()
-    steps = [...metalSteps, ...(edges.isOn() ? [edgeStep] : []), ...(glow.isOn() ? glowSteps : [])]
+    // Paint one kind of surface at a time.
+    const inUse = zoneControls.getMaterials(metals).map(({ surface }) => surface)
+    const order = surfaceIds.filter((id) => inUse.includes(id))
+    const paintSteps = order.flatMap((id) =>
+      surfaceSteps[id].map((step) => ({
+        ...step,
+        surface: id,
+        title: order.length > 1 ? `${surfaces[id].label}. ${step.title}` : step.title,
+      })),
+    )
+    steps = [...paintSteps, ...(edges.isOn() ? [edgeStep] : []), ...(glow.isOn() ? glowSteps : [])]
     current = Math.min(current, steps.length - 1)
     const step = steps[current]
     document.querySelector('#guide-title').textContent =
@@ -149,14 +264,15 @@ export function setupPaintGuide(zoneControls, glow, edges, parts) {
 
     document.querySelector('#guide-paints').replaceChildren(
       ...[
-        ...step.paints.flatMap((number) => zoneControls.getPaints(number, metals)),
-        ...(step.glowPaints ?? []).map(glow.getPaint),
+        ...step.paints.flatMap((number) => zoneControls.getPaints(number, metals, step.surface)),
+        ...(step.glowPaints ?? []).flatMap(glow.getPaints),
       ].map(({ name, color }) => {
         const item = document.createElement('li')
         const swatch = document.createElement('span')
         swatch.className = 'swatch'
         swatch.style.backgroundColor = color
-        item.append(swatch, `${name} ${color}`)
+        const own = paints.findClosest(color) // from the list of paints you own
+        item.append(swatch, `${name} ${color}${own ? ` → ${own.name} (${own.quality})` : ''}`)
         return item
       }),
     )
@@ -171,7 +287,17 @@ export function setupPaintGuide(zoneControls, glow, edges, parts) {
     backButton.disabled = current === 0
     nextButton.textContent = current === steps.length - 1 ? 'Finish' : 'Next'
     outlineBox.disabled = !step.outline
-    zoneControls.showStage({ ...step, outline: outlineBox.checked ? step.outline : [] })
+    // Surfaces before this one are finished. Surfaces after it have only their base coat.
+    const now = step.surface ? surfaceIds.indexOf(step.surface) : surfaceIds.length
+    zoneControls.showStage(
+      Object.fromEntries(
+        surfaceIds.map((id, index) => {
+          if (index < now) return [id, finished]
+          if (index > now) return [id, { shows: surfaceSteps[id][0].shows }]
+          return [id, { ...step, outline: outlineBox.checked ? step.outline : [] }]
+        }),
+      ),
+    )
     edges.showStage(Boolean(step.edges))
     glow.showStage(step.glow ?? { layers: 0, blended: false }) // paint the metal before the glow
   }
@@ -208,8 +334,8 @@ export function setupPaintGuide(zoneControls, glow, edges, parts) {
   })
   document.querySelector('#guide-close').addEventListener('click', close)
   outlineBox.addEventListener('change', showStep)
-  // Show the new paint colours if you change palette or glow during the guide.
-  for (const menu of ['#palette-menu', '#edge-menu', '#glow-menu']) {
+  // Show the new paint colours if you change the edges or glow during the guide.
+  for (const menu of ['#edge-menu', '#glow-menu']) {
     document.querySelector(menu).addEventListener('change', () => {
       if (!guide.hidden) showStep()
     })

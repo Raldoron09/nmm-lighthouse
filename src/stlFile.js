@@ -22,6 +22,12 @@ function checkContents(buffer) {
   throw problem
 }
 
+// A short code worked out from the contents. The same file always gives the same code.
+async function getFingerprint(buffer) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 // Checks a file from your computer and turns it into a shape ready to show.
 export async function readStlFile(file) {
   if (!file.name.toLowerCase().endsWith('.stl')) {
@@ -66,5 +72,5 @@ export async function readStlFile(file) {
   const { normals, edges, surface } = analyseSurface(position.array)
   prepareParts(geometry, surface)
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-  return { geometry, edges, triangles }
+  return { geometry, edges, triangles, fingerprint: await getFingerprint(buffer) }
 }
